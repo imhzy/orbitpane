@@ -58,7 +58,8 @@ export interface AppContextType {
   activeConv: Conversation | null;
   setActiveConv: (conv: Conversation | null) => void;
   deleteConversation: (e: React.MouseEvent, convId: number) => void;
-  createConversation: () => void;
+  createConversation: (mode?: Conversation['work_mode']) => void;
+  isCreatingConversation: boolean;
   loadConversations: (isInitial?: boolean) => Promise<Conversation | null> | void;
   selectConversation: (conv: Conversation) => void;
   updateConversation: (

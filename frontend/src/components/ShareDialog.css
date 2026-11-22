@@ -196,7 +196,7 @@
 }
 
 .share-create-btn:hover:not(:disabled) {
-  background: var(--accent-color);
+  background: var(--brand-hover);
 }
 
 .share-create-btn:active:not(:disabled) {

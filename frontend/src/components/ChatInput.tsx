@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Square, Send, AtSign, ListPlus, Plus, X } from 'lucide-react'
+import { Square, ArrowUp, AtSign, ListPlus, X } from 'lucide-react'
 import { useAppContext } from '../contexts/AppContext'
 import { ModelSelector } from './ModelSelector'
 import { FileMentionPicker } from './FileMentionPicker'
@@ -73,7 +73,8 @@ export function ChatInput({
   setIsDrawerOpen
 }: ChatInputProps) {
   const { activeTaskCount } = useAppContext()
-  const references = [...input.matchAll(/(?:^|\s)(@(?:"([^"]+)"|([^\s]+)))/g)].map(match => ({ text: match[1], path: match[2] || match[3], index: match.index! + match[0].length - match[1].length }))
+  const hasProject = !!activeConv && activeConv.work_mode !== 'general'
+  const references = hasProject ? [...input.matchAll(/(?:^|\s)(@(?:"([^"]+)"|([^\s]+)))/g)].map(match => ({ text: match[1], path: match[2] || match[3], index: match.index! + match[0].length - match[1].length })) : []
   const activeConversationId = activeConv?.id
   const inputBoxRef = useRef<HTMLDivElement>(null)
   const searchRequestRef = useRef(0)
@@ -90,6 +91,7 @@ export function ChatInput({
   const visibleFileResults = mention && !mention.query && recentFiles.length > 0
     ? recentFiles
     : fileResults
+  const mentionQuery = mention?.query
 
   // While the picker is open it owns Escape, so dismissing it never reaches
   // the drawer or any other overlay behind the composer.
@@ -105,9 +107,20 @@ export function ChatInput({
 
   useLayoutEffect(resizeTextarea, [input, resizeTextarea])
   useEffect(() => {
+    // Resizing a side panel also changes line wrapping without resizing the window.
+    let previousWidth = inputBoxRef.current?.clientWidth
+    const observer = new ResizeObserver(() => {
+      const width = inputBoxRef.current?.clientWidth
+      if (width !== previousWidth) {
+        previousWidth = width
+        resizeTextarea()
+      }
+    })
+    if (inputBoxRef.current) observer.observe(inputBoxRef.current)
     window.addEventListener('resize', resizeTextarea)
     window.visualViewport?.addEventListener('resize', resizeTextarea)
     return () => {
+      observer.disconnect()
       window.removeEventListener('resize', resizeTextarea)
       window.visualViewport?.removeEventListener('resize', resizeTextarea)
     }
@@ -126,7 +139,7 @@ export function ChatInput({
   }, [activeConversationId])
 
   useEffect(() => {
-    if (!mention || activeConversationId === undefined) return
+    if (!hasProject || mentionQuery === undefined || activeConversationId === undefined) return
     const requestId = ++searchRequestRef.current
     // Each keystroke supersedes the last search. Ignoring the stale answer is
     // not enough on its own: the request stayed in flight until the server
@@ -139,7 +152,7 @@ export function ChatInput({
     setFileResults([])
     const timeout = window.setTimeout(() => {
       apiFetch<FileSearchResponse>(
-        `/api/conversations/${activeConversationId}/files?q=${encodeURIComponent(mention.query)}&limit=50`,
+        `/api/conversations/${activeConversationId}/files?q=${encodeURIComponent(mentionQuery)}&limit=50`,
         { signal: controller.signal },
       )
         .then(data => {
@@ -164,7 +177,7 @@ export function ChatInput({
       searchRequestRef.current += 1
       controller.abort()
     }
-  }, [activeConversationId, mention, fileSearchAttempt])
+  }, [hasProject, activeConversationId, mentionQuery, fileSearchAttempt])
 
   useEffect(() => {
     const handlePointerDown = (event: PointerEvent) => {
@@ -188,11 +201,30 @@ export function ChatInput({
   }, [setInput, textareaRef])
 
   const updateMentionFromTextarea = useCallback((textarea: HTMLTextAreaElement) => {
-    if (isComposingRef.current || activeConversationId === undefined) return
+    if (isComposingRef.current || !hasProject) return
     const nextMention = findFileMention(textarea.value, textarea.selectionStart)
     setMention(nextMention)
     if (nextMention) setActiveFileIndex(0)
-  }, [activeConversationId])
+  }, [hasProject])
+
+  function openFilePicker() {
+    const field = textareaRef.current
+    if (!field) return
+    const before = input.slice(0, field.selectionStart)
+    const after = input.slice(field.selectionEnd)
+    const prefix = before && !/\s$/u.test(before) ? `${before} ` : before
+    const value = `${prefix}@${after}`
+    const caret = prefix.length + 1
+    setInput(value)
+    setActiveFileIndex(0)
+    setMention({ start: prefix.length, end: caret, query: '' })
+    window.requestAnimationFrame(() => {
+      if (field.isConnected && field.value === value) {
+        field.focus()
+        field.setSelectionRange(caret, caret)
+      }
+    })
+  }
 
   const selectFile = useCallback((item: FileSearchItem) => {
     if (!mention || activeConversationId === undefined) return
@@ -229,8 +261,13 @@ export function ChatInput({
   }
 
   const handleInterrupt = () => {
+    const socket = socketRef.current
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      showToast('实时连接已断开，请在恢复连接后重试', 'warning')
+      return
+    }
     haptic('warning')
-    socketRef.current?.send(JSON.stringify({ action: 'interrupt' }))
+    socket.send(JSON.stringify({ action: 'interrupt' }))
     showToast('正在中断当前任务…', 'warning')
   }
 
@@ -252,7 +289,7 @@ export function ChatInput({
           textareaRef.current?.focus()
         }}
       >
-        {mention && activeConv && (
+        {mention && hasProject && (
           <FileMentionPicker
             error={fileSearchError}
             truncated={fileSearchTruncated}
@@ -317,6 +354,7 @@ export function ChatInput({
             }, 100)
           }}
           disabled={!activeConv}
+          enterKeyHint="send"
           placeholder={!activeConv ? "选择项目后开始对话…" : "向 OrbitPane 描述需求…"}
           aria-label="消息输入框"
           aria-autocomplete="list"
@@ -329,23 +367,40 @@ export function ChatInput({
           className="input-textarea"
         />
 
-        {references.length > 0 && <div className="composer-references" aria-label="已引用的文件路径">{references.map(reference => <span key={`${reference.index}-${reference.path}`} title={reference.path}><AtSign size={13} /><span>{reference.path}</span><button type="button" aria-label={`移除引用 ${reference.path}`} onClick={() => setInput(value => value.slice(0, reference.index) + value.slice(reference.index + reference.text.length))}><X size={13} /></button></span>)}<small>路径将随消息发送，由 Agent 读取</small></div>}
-        {isAgentThinking && <div className="composer-queue-state" role="status"><ListPlus size={14} />当前任务正在执行；本次提交加入队列。{activeTaskCount > 1 ? `另有 ${activeTaskCount - 1} 个活动任务` : ''}</div>}
+        {references.length > 0 && (
+          <div className="composer-references" aria-label="已引用的文件路径">
+            {references.map(reference => (
+              <span key={`${reference.index}-${reference.path}`} title={reference.path}>
+                <AtSign size={13} />
+                <span>{reference.path}</span>
+                <button type="button" aria-label={`移除引用 ${reference.path}`}
+                  onClick={() => setInput(value => value.slice(0, reference.index) + value.slice(reference.index + reference.text.length))}>
+                  <X size={13} />
+                </button>
+              </span>
+            ))}
+            <small>引用的路径将随消息发送</small>
+          </div>
+        )}
+        {isAgentThinking && (
+          <div className="composer-queue-state" role="status">
+            <ListPlus size={15} />
+            <span>当前任务执行中，新消息将排队{activeTaskCount > 1 ? ` · 另有 ${activeTaskCount - 1} 个活动任务` : ''}</span>
+          </div>
+        )}
         <div className="input-bottom-bar">
           <div className="input-bottom-left">
-            <button
+            {hasProject && <button
               type="button"
               className="input-reference-btn"
               aria-label="引用项目文件"
               title="引用项目文件"
-              onClick={() => {
-                const separator = input && !input.endsWith(' ') ? ' ' : ''
-                setInput(previous => `${previous}${separator}@`)
-                window.requestAnimationFrame(() => textareaRef.current?.focus())
-              }}
+              aria-haspopup="listbox"
+              aria-expanded={mention !== null}
+              onClick={openFilePicker}
             >
-              <Plus size={15} />
-            </button>
+              <AtSign size={16} /><span>引用文件</span>
+            </button>}
             <ModelSelector
               selectedModel={selectedModel}
               setSelectedModel={setSelectedModel}
@@ -353,25 +408,11 @@ export function ChatInput({
               position="input"
               onOpen={loadModels}
             />
-            {/* Affordance hints, not chrome: they teach an empty composer and
-                get out of the way the moment there is a message to look at.
-                They used to occupy a row of their own above the toolbar, which
-                made an empty composer ~190px tall — a quarter of a laptop's
-                conversation area spent on a field with nothing in it. */}
-            {!input && (
-              <span className="input-capability-row" aria-label="输入能力提示">
-                <span><AtSign size={11} />引用项目文件</span>
-                <span><ListPlus size={11} />执行中发送将排队</span>
-              </span>
-            )}
-            {input.trim().length > 0 && (
-              <span className="input-char-count">{input.length} 字</span>
-            )}
+            {input.length > 0 && <span className="input-char-count">{input.length} 字</span>}
           </div>
 
           <div className="input-bottom-right">
-            {/* The send button next to this said "发送" too. One control, one
-                label; the Enter shortcut lives on that button's tooltip. */}
+            <span className="composer-key-hint"><kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
             {isAgentThinking && (
               <button
                 className="interrupt-task-btn"
@@ -390,7 +431,8 @@ export function ChatInput({
               title={!activeConv ? '请先选择项目' : isAgentThinking ? '加入任务队列 (Enter)' : '发送消息 (Enter)'}
               aria-label={isAgentThinking ? '加入任务队列' : '发送消息'}
             >
-              <Send size={15} /><span>{isAgentThinking ? '加入队列' : '发送'}</span>
+              {isAgentThinking ? <ListPlus size={16} /> : <ArrowUp size={17} />}
+              <span>{isAgentThinking ? '加入队列' : '发送'}</span>
             </button>
           </div>
         </div>

@@ -6,9 +6,9 @@
 - **Requirement**: **每次修改** 后端代码（位于 `backend/` 目录下的文件，如 `main.py` 等）后，必须重启 pm2 服务。
 - **Command**:
   ```bash
-  pm2 restart orbitpane-backend
+  ./scripts/rebuild-restart.sh
   ```
-- **Verification**: 修改并重启后，执行 `pm2 status orbitpane-backend` 或检查日志 `pm2 logs orbitpane-backend --lines 20` 验证服务运行正常。
+- 用户要求修改 OrbitPane 并重启时，完成修改后执行上面的脚本。脚本会运行测试、构建前端并交接重启。在 OrbitPane 自身的会话里，看到构建通过和交接提示后结束回复，后端会先保存回复再重启。可用 `./scripts/rebuild-restart.sh --status` 查看 PM2 与健康检查结果。
 
 ## 2. Frontend Build Requirement (前端构建规范)
 - **Directory**: 前端位于 `frontend/` 目录。
@@ -31,7 +31,7 @@
 
   # 2. 通过 SSH 在 hzycode-hk 机器上拉取代码并重启/构建
   # 如果是后端修改:
-  ssh hzycode-hk "cd /srv/orbitpane && git pull && pm2 restart orbitpane-backend"
+  ssh hzycode-hk "cd /srv/orbitpane && git pull && ./scripts/rebuild-restart.sh"
   
   # 如果是前端修改:
   ssh hzycode-hk "cd /srv/orbitpane/frontend && git pull && npm run build"

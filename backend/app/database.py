@@ -163,6 +163,7 @@ class Database:
                     is_archived INTEGER NOT NULL DEFAULT 0,
                     preferred_model TEXT NOT NULL DEFAULT '',
                     permission_mode TEXT NOT NULL DEFAULT 'workspace',
+                    work_mode TEXT NOT NULL DEFAULT 'project',
                     draft TEXT NOT NULL DEFAULT '',
                     active_summary_id INTEGER,
                     sort_order INTEGER NOT NULL DEFAULT 0
@@ -352,6 +353,7 @@ class Database:
             self._add_column(connection, "conversations", "sort_order", "INTEGER NOT NULL DEFAULT 0")
             connection.execute("UPDATE conversations SET sort_order = -id")
         conversation_columns = {
+            "work_mode": "TEXT NOT NULL DEFAULT 'project'",
             "provider": "TEXT NOT NULL DEFAULT 'antigravity'",
             "is_pinned": "INTEGER NOT NULL DEFAULT 0",
             "is_archived": "INTEGER NOT NULL DEFAULT 0",
@@ -406,6 +408,7 @@ class Database:
             id=int(row["id"]),
             name=str(row["name"]),
             path=str(row["path"]),
+            work_mode=row["work_mode"],
             created_at=_utc_iso(row["created_at"]),
             provider=str(row["provider"] or DEFAULT_PROVIDER_ID),
             is_pinned=bool(row["is_pinned"]),
@@ -469,21 +472,25 @@ class Database:
 
     def create_conversation(
         self,
-        name: str,
+        name: str | None,
         path: str,
         provider: str,
         *,
         preferred_model: str = "",
         permission_mode: str = "workspace",
+        work_mode: str = "project",
     ) -> Conversation:
         with self.connect() as connection:
             cursor = connection.execute(
                 "INSERT INTO conversations"
-                "(name, path, provider, preferred_model, permission_mode, sort_order) "
-                "VALUES (?, ?, ?, ?, ?, (SELECT COALESCE(MIN(sort_order), 0) - 1 FROM conversations))",
-                (name, path, provider, preferred_model, permission_mode),
+                "(name, path, provider, preferred_model, permission_mode, work_mode, sort_order) "
+                "VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MIN(sort_order), 0) - 1 FROM conversations))",
+                (name or "", path, provider, preferred_model, permission_mode, work_mode),
             )
             conversation_id = int(cursor.lastrowid)
+            if name is None:
+                connection.execute("UPDATE conversations SET name = ? WHERE id = ?",
+                                   (f"通用会话 {conversation_id}", conversation_id))
         conversation = self.get_conversation(conversation_id)
         if conversation is None:
             raise RuntimeError("Conversation was not created")

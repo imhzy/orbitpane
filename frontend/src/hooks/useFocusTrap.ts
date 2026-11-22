@@ -13,6 +13,7 @@ function focusableWithin(container: HTMLElement): HTMLElement[] {
   return Array.from(
     container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
   ).filter(element => {
+    if (element.tabIndex < 0) return false
     if (element === document.activeElement) return true
     if (element.offsetWidth === 0 && element.offsetHeight === 0) return false
     // A collapsed section still lays its contents out at full size, so the

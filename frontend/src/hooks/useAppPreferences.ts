@@ -39,7 +39,7 @@ export function useAppPreferences() {
     document.documentElement.setAttribute('data-theme', theme)
     writeText('theme', theme)
     document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
-      meta.setAttribute('content', theme === 'dark' ? '#0c0c0b' : '#f6f5f3')
+      meta.setAttribute('content', theme === 'dark' ? '#0d1422' : '#f5f7fb')
     })
   }, [theme])
 

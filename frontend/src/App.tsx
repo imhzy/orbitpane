@@ -41,6 +41,7 @@ import { Sidebar } from './components/Sidebar'
 import { ChatHeader } from './components/ChatHeader'
 import { WelcomeScreen } from './components/WelcomeScreen'
 import { MessageList } from './components/MessageList'
+import { waitForMarkdownMath } from './lib/markdownMath'
 import { ChatInput } from './components/ChatInput'
 import { AppContext } from './contexts/AppContext'
 import type { AppContextType, ConfirmRequest } from './contexts/AppContext'
@@ -183,6 +184,8 @@ export default function App() {
   const isDesktopRef = useRef(window.innerWidth >= 769)
   const [isDrawerOpen, setIsDrawerOpen] = useState(() => isDesktopRef.current && readJson('orbitpane_sidebar_open', true))
   const [drawerMode, setDrawerMode] = useState<'sessions' | 'create'>('sessions')
+  const creatingConversationRef = useRef(false)
+  const [isCreatingConversation, setIsCreatingConversation] = useState(false)
 
   useEffect(() => {
     const handleResize = () => {
@@ -812,10 +815,13 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState)
   })
 
-  const createConversation = () => {
+  const createConversation = (mode: Conversation['work_mode'] = 'project') => {
+    const general = mode === 'general'
+    if (creatingConversationRef.current || (!general && (!selectedDir || !newConvName.trim()))) return
+    creatingConversationRef.current = true
+    setIsCreatingConversation(true)
     triggerVibration()
-    if (!selectedDir || !newConvName.trim()) return
-    const providerId = selectedProvider || defaultProvider
+    const providerId = general ? defaultProvider : selectedProvider || defaultProvider
     const defaultModel = preferences.defaultModels[providerId] || ''
     const cachedModels = readJson<ModelOption[]>(`orbitpane_models_${providerId}`, [])
     const availableModels = Array.isArray(cachedModels) && cachedModels.length > 0
@@ -824,26 +830,33 @@ export default function App() {
     apiFetch<Conversation>('/api/conversations', {
       method: 'POST',
       body: JSON.stringify({
-        name: newConvName,
-        path: selectedDir,
-        provider: providerId,
-        permission_mode: selectedPermissionMode,
+        work_mode: mode,
+        ...(general ? {} : { name: newConvName, path: selectedDir }),
+        provider: general && !providers.length ? undefined : providerId,
+        permission_mode: general ? 'workspace' : selectedPermissionMode,
         preferred_model: supportedModel ? defaultModel : '',
       })
     })
       .then(data => {
         loadConversations()
+        emitConversationsChanged()
         setDrawerMode('sessions')
-        setNewConvName('')
-        setCurrentPath(defaultWorkspaceRoot)
-        setSelectedDir(defaultWorkspaceRoot)
-        setSelectedProvider(defaultProvider)
-        setSelectedPermissionMode('workspace')
+        if (!general) {
+          setNewConvName('')
+          setCurrentPath(defaultWorkspaceRoot)
+          setSelectedDir(defaultWorkspaceRoot)
+          setSelectedProvider(defaultProvider)
+          setSelectedPermissionMode('workspace')
+        }
         selectConversation(data)
       })
       .catch(err => {
         console.error(err)
         showToast(describeApiError(err, '创建会话失败'), 'error')
+      })
+      .finally(() => {
+        creatingConversationRef.current = false
+        setIsCreatingConversation(false)
       })
   }
 
@@ -1123,6 +1136,7 @@ export default function App() {
       }
       const { toBlob } = await import('html-to-image')
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      await waitForMarkdownMath(targetElement)
       await document.fonts.ready
       
       const backgroundColor = getComputedStyle(document.documentElement)
@@ -1416,7 +1430,9 @@ export default function App() {
   })
 
   if (isLoggedIn === null) {
-    return <div className="app-container" aria-label="正在验证登录状态" />
+    return <div className="app-loading" role="status">
+      <RefreshCw size={18} className="animate-spin" aria-hidden="true" />正在验证登录状态…
+    </div>
   }
 
   if (!isLoggedIn) {
@@ -1432,7 +1448,7 @@ export default function App() {
     isCmdPaletteOpen, setIsCmdPaletteOpen,
     conversations: visibleConversations,
     isConversationsLoading, isReorderingConversations, reorderConversations, activeConv, setActiveConv,
-    deleteConversation, createConversation, loadConversations, selectConversation,
+    deleteConversation, createConversation, isCreatingConversation, loadConversations, selectConversation,
     updateConversation,
     editingConvId, editingConvSurface, setEditingConvId, editingConvName, setEditingConvName,
     startEditingConv, saveConvName, providers, defaultProvider, serverDefaultProvider,
@@ -1629,14 +1645,15 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Command Palette */}
-      <Suspense fallback={null}>
+      {isCmdPaletteOpen && <Suspense fallback={null}>
         <CommandPalette
-          isOpen={isCmdPaletteOpen}
+          isOpen
+          canUseHistory={!!activeConv && messages.some(message => message.role !== 'system')}
           onClose={() => setIsCmdPaletteOpen(false)}
           onNewWorkspace={() => {
             setDrawerMode('create')
           }}
+          onNewGeneral={() => createConversation('general')}
           onToggleTheme={toggleTheme}
           onOpenSettings={() => openSettings()}
           theme={theme}
@@ -1665,7 +1682,7 @@ export default function App() {
           showToast={showToast}
           isAgentThinking={!!isAgentThinking}
         />
-      </Suspense>
+      </Suspense>}
 
       {/* PWA Mobile Install Prompt */}
       <Suspense fallback={null}>

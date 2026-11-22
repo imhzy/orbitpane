@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shlex
 import time
 import uuid
 from dataclasses import asdict, dataclass, field, replace
@@ -15,6 +16,7 @@ from .agents.registry import ProviderRegistry
 from .database import Database
 from .models import Conversation, Message
 from .config import Settings
+from .self_restart import BUILD_SCRIPT, finish_restart_request, restart_ticket
 
 logger = logging.getLogger(__name__)
 
@@ -288,7 +290,7 @@ class AgentCoordinator:
             )
             await self._start_locked(item)
 
-    def _prepare_run(self, item: QueueItem) -> tuple[tuple[Message, ...], str]:
+    def _prepare_run(self, item: QueueItem) -> tuple[tuple[Message, ...], str, str]:
         """Everything a run needs from disk before it starts, in one thread hop.
 
         Runs in a worker thread: SQLite waits up to its busy timeout for a
@@ -339,14 +341,24 @@ class AgentCoordinator:
         augmented_prompt = self._augment_prompt(
             conversation.path, item.content, conversation.permission_mode
         )
-        return history, augmented_prompt
+        ticket = "" if item.is_summary else restart_ticket(
+            self.settings, conversation.path, conversation.work_mode == "general"
+        )
+        if ticket:
+            augmented_prompt = (
+                "When the user asks you to change OrbitPane itself and restart it, "
+                f"run {shlex.quote(str(BUILD_SCRIPT))} after editing. When it reports "
+                "the rebuild is ready, finish your reply so OrbitPane can save it and restart.\n\n"
+                + augmented_prompt
+            )
+        return history, augmented_prompt, ticket
 
     async def _start_locked(self, item: QueueItem) -> None:
         """Start `item` now. The caller holds `self._lock`."""
         conversation = item.conversation
         self._starting.add(conversation.id)
         try:
-            history, augmented_prompt = await asyncio.to_thread(self._prepare_run, item)
+            history, augmented_prompt, ticket = await asyncio.to_thread(self._prepare_run, item)
             conversation = item.conversation
 
             context_chars = sum(len(message.content) for message in history)
@@ -375,6 +387,7 @@ class AgentCoordinator:
                 history=history,
                 model=item.model,
                 permission_mode=conversation.permission_mode,
+                restart_ticket=ticket,
             )
             provider = self.providers.get(item.provider)
             await asyncio.to_thread(
@@ -500,7 +513,8 @@ class AgentCoordinator:
 
             try:
                 async with asyncio.timeout(300):
-                    result = await provider.compact(replace(request, run_id=request.run_id + "-compact"), compact_emit)
+                    result = await provider.compact(replace(request, run_id=request.run_id + "-compact",
+                                                            restart_ticket=""), compact_emit)
                 if result.interrupted or not result.content.strip():
                     raise ProviderError("上下文压缩未完成")
                 checkpoint = await asyncio.to_thread(self.database.save_compaction_checkpoint, state.run_id,
@@ -708,6 +722,9 @@ class AgentCoordinator:
                     execution_steps=list(state.execution_steps.values()),
                 ),
             )
+            if request.restart_ticket and self.settings is not None:
+                await asyncio.to_thread(finish_restart_request, self.settings, request.restart_ticket,
+                                        final_status == "completed")
             async with self._lock:
                 self._tasks.pop(conversation_id, None)
                 self._states.pop(conversation_id, None)

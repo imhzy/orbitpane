@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowLeft, Archive, Bell, Bot, Check, Fingerprint, Folder, Info, LogOut, Monitor, Moon, RefreshCw, Settings, ShieldCheck, ShieldAlert, SlidersHorizontal, Smartphone, Sun, Trash2 } from 'lucide-react'
+import { ArrowLeft, Archive, Bell, Bot, Check, ChartNoAxesColumn, ChevronDown, Fingerprint, Folder, Info, List, LogOut, Monitor, Moon, Plug, RefreshCw, Settings, ShieldCheck, ShieldAlert, SlidersHorizontal, Smartphone, Sun, Trash2 } from 'lucide-react'
 import { LogoIcon } from '../LogoIcon'
 import { useAppContext } from '../contexts/AppContext'
 import { useEscapeLayer } from '../hooks/useEscapeLayer'
@@ -24,8 +24,8 @@ import { PluginsSettings } from './ProjectPlugins'
 const SECTIONS = [
   { id: 'general', label: '通用', Icon: SlidersHorizontal },
   { id: 'ai', label: 'AI 与工作区', Icon: Bot },
-  { id: 'plugins', label: 'Agent 插件', Icon: Bot },
-  { id: 'usage', label: '账户额度', Icon: Bot },
+  { id: 'plugins', label: 'Agent 插件', Icon: Plug },
+  { id: 'usage', label: '账户额度', Icon: ChartNoAxesColumn },
   { id: 'notifications', label: '通知', Icon: Bell },
   { id: 'data', label: '数据管理', Icon: Archive },
   { id: 'security', label: '安全', Icon: ShieldCheck },
@@ -52,11 +52,12 @@ function GeneralSettings() {
     <SettingsGroup title="外观">
       <div className="settings-theme-grid" role="radiogroup" aria-label="界面主题">
         {([{ id: 'light', label: '浅色', Icon: Sun }, { id: 'dark', label: '深色', Icon: Moon }, { id: 'system', label: '跟随系统', Icon: Monitor }] as const).map(({ id, label, Icon }) => (
-          <button key={id} type="button" role="radio" aria-checked={preferences.theme === id}
-            className={`settings-theme-choice ${preferences.theme === id ? 'selected' : ''}`} onClick={() => updatePreferences({ theme: id })}>
+          <label key={id} className={`settings-theme-choice ${preferences.theme === id ? 'selected' : ''}`}>
+            <input type="radio" name="interface-theme" checked={preferences.theme === id}
+              aria-checked={preferences.theme === id} onChange={() => updatePreferences({ theme: id })} />
             <span className={`settings-theme-preview ${id}`} aria-hidden="true"><i /><span><b /><b /><b /></span></span>
             <span className="settings-theme-label"><Icon size={15} />{label}{preferences.theme === id && <Check size={14} />}</span>
-          </button>
+          </label>
         ))}
       </div>
     </SettingsGroup>
@@ -285,12 +286,12 @@ function ProjectSettings() {
         try { const updated = await updateConversation(conversation.id, { name: name.trim() }); if (updated) showToast('会话名称已更新') }
         finally { setBusy(false) }
       }}><Input className="settings-input" aria-label="会话名称" value={name} onChange={event => setName(event.target.value)} /><button type="submit" className="settings-button" disabled={busy || !name.trim() || name.trim() === conversation.name}>保存</button></form></SettingRow>
-      <SettingRow title="项目目录"><span className="settings-path" title={conversation.path}>{conversation.path}</span></SettingRow>
+      <SettingRow title={conversation.work_mode === 'general' ? '通用会话启动目录' : '项目目录'}><span className="settings-path" title={conversation.path}>{conversation.work_mode === 'general' ? '主目录 ~/' : conversation.path}</span></SettingRow>
       <SettingRow title="当前模型" description="在消息输入框旁切换，修改将从下一次回复开始生效。"><span className="settings-status">{conversation.preferred_model ? formatModelName(conversation.preferred_model) : 'Agent 默认模型'}</span></SettingRow>
     </SettingsGroup>
     <SettingsGroup title="文件系统权限">
       <div className="settings-permission-grid" role="radiogroup" aria-label="当前会话文件系统权限">
-        <button type="button" role="radio" aria-checked={conversation.permission_mode === 'workspace'} disabled={busy || tasksLoading || hasActiveTasks} className={conversation.permission_mode === 'workspace' ? 'selected' : ''} onClick={() => void setPermission('workspace')}><ShieldCheck size={22} /><strong>受限工作区</strong><span>Agent 只能在项目目录内读写。</span></button>
+        <button type="button" role="radio" aria-checked={conversation.permission_mode === 'workspace'} disabled={busy || tasksLoading || hasActiveTasks} className={conversation.permission_mode === 'workspace' ? 'selected' : ''} onClick={() => void setPermission('workspace')}><ShieldCheck size={22} /><strong>受限工作区</strong><span>{conversation.work_mode === 'general' ? 'Agent 在主目录下使用沙箱运行。' : 'Agent 只能在项目目录内读写。'}</span></button>
         <button type="button" role="radio" aria-checked={conversation.permission_mode === 'unrestricted'} disabled={busy || tasksLoading || hasActiveTasks} className={`danger ${conversation.permission_mode === 'unrestricted' ? 'selected' : ''}`} onClick={() => {
           if (conversation.permission_mode === 'unrestricted') return
           requestConfirm({ id: `unrestricted-${conversation.id}`, title: '开启完全访问', description: `「${conversation.name}」的 Agent 将跳过审批与沙箱，可以修改运行账户能访问的任何文件。确定开启吗？`, confirmText: '开启完全访问', variant: 'destructive', onConfirm: () => { void setPermission('unrestricted') } })
@@ -310,16 +311,38 @@ export function SettingsPage() {
   const { settingsSection, settingsProjectId, activeConv, conversations, openSettings, closeSettings } = useAppContext()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const navRef = useRef<HTMLElement>(null)
+  const [allCategories, setAllCategories] = useState(false)
   const pageRef = useFocusTrap<HTMLDivElement>(true, { initialFocus: () => headingRef.current })
   useEscapeLayer(true, closeSettings)
+  useEscapeLayer(allCategories, () => setAllCategories(false))
   const project = settingsProjectId ? conversations.find(item => item.id === settingsProjectId) : activeConv
   const section = SECTIONS.find(item => item.id === settingsSection)
-  useEffect(() => { contentRef.current?.scrollTo(0, 0) }, [settingsSection])
+  useEffect(() => {
+    contentRef.current?.scrollTo(0, 0)
+    setAllCategories(false)
+  }, [settingsSection])
+  useEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    const revealCurrent = () => {
+      if (!allCategories) nav.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      else if (window.matchMedia('(min-width: 769px)').matches) setAllCategories(false)
+    }
+    revealCurrent()
+    const observer = new ResizeObserver(revealCurrent)
+    observer.observe(nav)
+    return () => observer.disconnect()
+  }, [settingsSection, allCategories])
   return <div ref={pageRef} className="settings-page" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <aside className="settings-navigation">
-      <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} />返回工作台</button>
+      <div className="settings-nav-top">
+        <button type="button" className="settings-back" onClick={closeSettings}><ArrowLeft size={17} />返回工作台</button>
+        <button type="button" className="settings-all-categories" aria-controls="settings-categories" aria-expanded={allCategories}
+          onClick={() => setAllCategories(value => !value)}><List size={16} />全部分类<ChevronDown size={14} /></button>
+      </div>
       <div className="settings-nav-heading"><Settings size={20} /><strong>设置</strong></div>
-      <nav aria-label="设置分类">
+      <nav id="settings-categories" aria-label="设置分类" ref={navRef} className={allCategories ? 'show-all' : undefined} onClick={() => setAllCategories(false)}>
         {SECTIONS.map(({ id, label, Icon }) => <button key={id} type="button" aria-current={settingsSection === id ? 'page' : undefined} className={settingsSection === id ? 'active' : ''} onClick={() => openSettings(id, settingsProjectId ?? undefined)}><Icon size={17} /><span>{label}</span></button>)}
         {(project || settingsSection === 'project') && <button type="button" className={`settings-project-nav ${settingsSection === 'project' ? 'active' : ''}`} aria-current={settingsSection === 'project' ? 'page' : undefined} onClick={() => openSettings('project', project?.id)}><Folder size={17} /><span>会话设置</span></button>}
       </nav>

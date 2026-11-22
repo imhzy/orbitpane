@@ -53,6 +53,7 @@ from .models import (
     ConversationCreate,
     ConversationReorder,
     ConversationUpdate,
+    GeneralConversationCreate,
     LoginRequest,
     PasskeyResponse,
     PushEndpoint,
@@ -876,27 +877,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         status_code=status.HTTP_201_CREATED,
         dependencies=[Depends(require_auth)],
     )
-    def create_conversation(request: ConversationCreate):
-        name = request.name.strip()
-        if not name:
+    def create_conversation(request: ConversationCreate | GeneralConversationCreate):
+        name = request.name.strip() if request.name is not None else None
+        if name == "":
             raise HTTPException(status_code=422, detail="Conversation name is required")
+        general = request.work_mode == "general"
         try:
-            path = resolved_settings.resolve_allowed_path(request.path)
-            provider = providers.get(request.provider)
-        except (ValueError, ProviderError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            path = resolved_settings.resolve_allowed_path(request.path or "~")
+        except ValueError as exc:
+            detail = "服务账号的主目录不可用，请检查 ORBITPANE_ALLOWED_ROOTS" if general else str(exc)
+            raise HTTPException(status_code=400, detail=detail) from exc
         if not path.is_dir():
             raise HTTPException(status_code=400, detail="Workspace path must be a directory")
+        provider = providers.get(request.provider or resolved_settings.default_provider)
         preferred_model = request.preferred_model.strip()
         if preferred_model:
             preferred_model = provider.validate_model(preferred_model)
         return asdict(
             database.create_conversation(
                 name,
-                str(path),
+                "~" if general else str(path),
                 provider.id,
                 preferred_model=preferred_model,
                 permission_mode=request.permission_mode,
+                work_mode=request.work_mode,
             )
         )
 
@@ -927,6 +931,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail="Conversation name is required")
         path = None
         if request.path is not None:
+            current = database.get_conversation(conversation_id)
+            if current is None:
+                raise HTTPException(status_code=404, detail="Conversation not found")
+            if current.work_mode == "general":
+                raise HTTPException(status_code=422, detail="通用会话的启动目录由服务器确定")
             try:
                 resolved_path = resolved_settings.resolve_allowed_path(request.path)
             except ValueError as exc:
@@ -1327,18 +1336,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "context_limit": resolved_settings.history_max_chars,
         }
 
+    async def project_directory(conversation_id: int) -> Path:
+        conversation = await asyncio.to_thread(database.get_conversation, conversation_id)
+        if conversation is None:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        if conversation.work_mode == "general":
+            raise HTTPException(status_code=409, detail="通用会话没有关联项目")
+        try:
+            return resolved_settings.resolve_allowed_path(conversation.path)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.get(
         "/api/conversations/{conversation_id}/workspace-status",
         dependencies=[Depends(require_auth)],
     )
     async def workspace_status(conversation_id: int):
-        conversation = await asyncio.to_thread(database.get_conversation, conversation_id)
-        if conversation is None:
-            raise HTTPException(status_code=404, detail="Conversation not found")
-        try:
-            workspace = resolved_settings.resolve_allowed_path(conversation.path)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        workspace = await project_directory(conversation_id)
         return await asyncio.to_thread(_workspace_git_status, workspace)
 
     @app.get(
@@ -1347,13 +1361,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     async def workspace_diff(conversation_id: int):
         """Read only tracked changes under the allowed project directory."""
-        conversation = await asyncio.to_thread(database.get_conversation, conversation_id)
-        if conversation is None:
-            raise HTTPException(status_code=404, detail="Conversation not found")
-        try:
-            workspace = resolved_settings.resolve_allowed_path(conversation.path)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        workspace = await project_directory(conversation_id)
         process = None
         limit = 256_000
         try:
@@ -1453,13 +1461,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         q: str = Query(default="", max_length=256),
         limit: int = Query(default=50, ge=1, le=100),
     ):
-        conversation = await asyncio.to_thread(database.get_conversation, conversation_id)
-        if conversation is None:
-            raise HTTPException(status_code=404, detail="Conversation not found")
-        try:
-            workspace = resolved_settings.resolve_allowed_path(conversation.path)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        workspace = await project_directory(conversation_id)
         if not workspace.is_dir():
             raise HTTPException(status_code=400, detail="Conversation path must be a directory")
 

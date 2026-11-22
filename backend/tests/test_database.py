@@ -60,6 +60,7 @@ class DatabaseTests(unittest.TestCase):
             ])
         database.migrate()
         self.assertEqual([item.id for item in database.list_conversations()], [3, 2, 1])
+        self.assertTrue(all(item.work_mode == "project" for item in database.list_conversations()))
         database.reorder_conversations([1, 2, 3])
         database.migrate()
         self.assertEqual([item.id for item in database.list_conversations()], [1, 2, 3])

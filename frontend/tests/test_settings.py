@@ -141,7 +141,7 @@ async def main():
             await page.get_by_label('名称', exact=True).fill(name)
             await page.get_by_role('button', name='添加插件', exact=True).click()
             await page.get_by_role('heading', name=name, exact=True).first.wait_for()
-        form = page.locator('.project-plugin-form').filter(has=page.get_by_role('heading', name='工作邮箱', exact=True))
+        form = page.locator('.project-plugin-form').filter(has=page.get_by_role('switch', name='启用工作邮箱', exact=True))
         await form.get_by_label('SMTP 用户名', exact=True).fill('work@example.com')
         await form.get_by_label('SMTP 密码 / 授权码', exact=True).fill('test-secret')
         await form.get_by_role('switch').click()
@@ -189,8 +189,8 @@ async def main():
         await assert_menu_visible(page, '默认工作区')
         await page.emulate_media(color_scheme='light')
         await expect(page.locator('html')).to_have_attribute('data-theme', 'light')
-        await expect(agent).to_have_css('background-color', 'rgb(254, 254, 253)')
-        await expect(agent).to_have_css('color', 'rgb(37, 31, 24)')
+        await expect(agent).to_have_css('background-color', 'rgb(255, 255, 255)')
+        await expect(agent).to_have_css('color', 'rgb(23, 38, 59)')
         await page.screenshot(path='/tmp/orbitpane-themed-settings-menu-light.png', animations='disabled')
         await page.keyboard.press('Escape')
         await page.emulate_media(color_scheme='dark')
@@ -209,7 +209,7 @@ async def main():
         await choose_option(page, '选择 Agent', 'Second Agent')
         await page.get_by_role('button', name='创建会话并打开项目', exact=True).click()
         await page.wait_for_function("new URLSearchParams(location.search).get('id') === '3'")
-        assert created == [{'name': 'New defaults', 'path': '/root/projects', 'provider': 'second',
+        assert created == [{'work_mode': 'project', 'name': 'New defaults', 'path': '/root/projects', 'provider': 'second',
                             'permission_mode': 'workspace', 'preferred_model': 'second-deep'}], created
         print('PASS: themed menus escape clipping, skip unavailable options and support keyboard selection; defaults apply only to new projects')
 
@@ -273,7 +273,11 @@ async def main():
         print('PASS: archive restoration, browser back/forward and keyboard focus stay within their scope')
 
         await page.set_viewport_size({'width': 390, 'height': 844})
+        categories = page.get_by_role('button', name='全部分类', exact=True)
+        await categories.click()
+        await expect(categories).to_have_attribute('aria-expanded', 'true')
         await page.get_by_role('button', name='通用', exact=True).click()
+        await expect(categories).to_have_attribute('aria-expanded', 'false')
         for toast in await page.get_by_role('button', name='关闭提示', exact=True).all():
             await toast.click()
         await page.locator('.toast').wait_for(state='detached')

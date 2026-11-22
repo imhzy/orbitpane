@@ -4,7 +4,8 @@ export function LogoIcon({ size = 24, className = '' }: { size?: number; classNa
       width={size} 
       height={size} 
       viewBox="0 0 24 24" 
-      fill="none" 
+      fill="none"
+      aria-hidden="true"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
     >
@@ -32,14 +33,14 @@ export function LogoIcon({ size = 24, className = '' }: { size?: number; classNa
         cx="12"
         cy="12"
         r="2"
-        fill="var(--accent-color, #3f9ba2)"
+        fill="var(--accent-color, #83aaff)"
       />
       {/* Orbit node dot */}
       <circle
         cx="18.5"
         cy="7"
         r="1.75"
-        fill="var(--accent-color, #3f9ba2)"
+        fill="var(--accent-color, #83aaff)"
       />
     </svg>
   )

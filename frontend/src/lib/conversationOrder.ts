@@ -1,5 +1,26 @@
 import type { Conversation } from './types'
 
+/** A project opened at the service account's home still owns its own sessions. */
+export function conversationGroupKey(conversation: Conversation) {
+  return conversation.work_mode === 'general' ? 'general' : `project:${conversation.path}`
+}
+
+export function conversationGroupName(conversation: Conversation) {
+  if (conversation.work_mode === 'general') return '通用会话'
+  return conversation.path.split('/').filter(Boolean).at(-1) || '/'
+}
+
+export function groupConversations(conversations: Conversation[]) {
+  const groups = new Map<string, Conversation[]>()
+  for (const conversation of conversations) {
+    const key = conversationGroupKey(conversation)
+    const group = groups.get(key)
+    if (group) group.push(conversation)
+    else groups.set(key, [conversation])
+  }
+  return groups
+}
+
 export function sortConversations(conversations: Conversation[]): Conversation[] {
   return [...conversations].sort((a, b) => (
     Number(b.is_pinned) - Number(a.is_pinned)

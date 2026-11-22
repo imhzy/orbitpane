@@ -13,6 +13,6 @@
     : preference
   document.documentElement.dataset.theme = theme
   document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
-    meta.content = theme === 'dark' ? '#0c0c0b' : '#f6f5f3'
+    meta.content = theme === 'dark' ? '#0d1422' : '#f5f7fb'
   })
 })()

@@ -77,6 +77,7 @@ class Conversation:
     draft: str = ""
     active_summary_id: int | None = None
     sort_order: int = 0
+    work_mode: Literal["project", "general"] = "project"
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,14 +112,25 @@ class PasskeyResponse(BaseModel):
     credential: dict
 
 
-class ConversationCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    path: str = Field(min_length=1, max_length=4096)
-    provider: str = Field(default="antigravity", min_length=1, max_length=40)
+class ConversationOptions(BaseModel):
     preferred_model: str = Field(default="", max_length=120)
     # Sandboxed by default: unrestricted skips approvals entirely, so it has to
     # be an explicit choice rather than something a client can omit into.
     permission_mode: Literal["workspace", "unrestricted"] = "workspace"
+
+
+class ConversationCreate(ConversationOptions):
+    work_mode: Literal["project"] = "project"
+    name: str = Field(min_length=1, max_length=120)
+    path: str = Field(min_length=1, max_length=4096)
+    provider: str = Field(default="antigravity", min_length=1, max_length=40)
+
+
+class GeneralConversationCreate(ConversationOptions):
+    work_mode: Literal["general"]
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    path: None = None
+    provider: str | None = Field(default=None, min_length=1, max_length=40)
 
 
 class ConversationUpdate(BaseModel):

@@ -32,7 +32,7 @@ export function Harness() {
           messagesEndRef={end} renderAll={all} focusedMessageId={focused} />
       </div>
     </div>}
-    {mode === 'search' && <CommandPalette isOpen onClose={noop} onNewWorkspace={noop} onToggleTheme={noop}
+    {mode === 'search' && <CommandPalette isOpen canUseHistory onClose={noop} onNewWorkspace={noop} onNewGeneral={noop} onToggleTheme={noop}
       theme="dark" onClearMessages={noop} onExportImage={noop} onSelectConv={noop} conversations={[]}
       showToast={noop} isAgentThinking={false} />}
     {mode === 'markdown' && <MarkdownContent content={content} isStreaming={streaming} enableCodeBlocks />}

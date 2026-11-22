@@ -185,6 +185,16 @@ async def main():
         assert 'const x = 1' in await page.locator('body').inner_text()
         print('PASS: streamed Markdown updates and final tables/code render')
 
+        await page.evaluate("value => testApi.setContent(value)", "Use `$HOME` or pay $5.")
+        await page.get_by_text("or pay $5.", exact=False).wait_for()
+        assert await page.locator('[data-markdown-math]').count() == 0
+        formulas = "Inline $x^2$\n\n$$\na+b\n$$\n\n```math\ny=3\n```"
+        await page.evaluate("value => testApi.setContent(value)", formulas)
+        await page.wait_for_function("document.querySelectorAll('.katex').length === 3")
+        assert await page.locator('.katex-display').count() == 2
+        assert await page.locator('pre .katex-display').count() == 0
+        print('PASS: inline, display and fenced math render while literal dollars stay in prose/code')
+
         await page.evaluate("testApi.setMode('file-error')")
         await page.get_by_role('button', name='重试', exact=True).wait_for()
         assert '没有找到' not in await page.locator('body').inner_text()
@@ -194,6 +204,15 @@ async def main():
 
         await page.evaluate("testApi.setMode('search')")
         field = page.locator('.cmd-input')
+        await field.fill('快捷键')
+        await page.get_by_role('option', name='查看键盘快捷键说明').wait_for()
+        await field.dispatch_event('keydown', {'key': 'Enter', 'isComposing': True})
+        assert not await page.get_by_role('heading', name='键盘快捷键').count()
+        await field.press('Enter')
+        await page.get_by_role('heading', name='键盘快捷键').wait_for()
+        await page.get_by_role('button', name='返回指令列表').click()
+        await page.wait_for_function("document.activeElement === document.querySelector('.cmd-input')")
+        assert await field.input_value() == '快捷键'
         await field.fill('old')
         await page.wait_for_timeout(220)
         await field.fill('new')

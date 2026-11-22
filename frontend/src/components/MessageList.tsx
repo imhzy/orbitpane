@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react'
 import { motion } from 'framer-motion'
-import { Trash2, MoreHorizontal, AlertCircle, Info, FileText, Check, Copy, ThumbsUp, ThumbsDown, RotateCcw, Clock, ListTodo, Gauge, ChevronDown, ChevronUp, History, Sparkles, ShieldAlert } from 'lucide-react'
+import { Trash2, MoreHorizontal, AlertCircle, Info, FileText, Check, Copy, ThumbsUp, ThumbsDown, RotateCcw, Clock, ListTodo, Gauge, ChevronDown, ChevronUp, History, Sparkles, ShieldAlert, Terminal } from 'lucide-react'
 import { AgentExecutionTimeline } from './AgentExecutionTimeline'
 import type { Message } from '../lib/types'
 import { haptic } from '../lib/nativeFeedback'
@@ -133,8 +133,14 @@ const MessageRow = React.memo(function MessageRow({
     message.context_chars ? `${Math.round(message.context_chars / 1000)}k 上下文` : '',
     message.output_chars ? `${message.output_chars} 字输出` : '',
     message.thinkingDuration ? `${message.thinkingDuration.toFixed(1)} 秒` : '',
-    message.model ? formatModelName(message.model) : '',
   ].filter(Boolean).join(' · ')
+  const messageMeta = (
+    <div className="message-details">
+      {message.timestamp && <span className="message-time">{formatTimestamp(message.timestamp)}</span>}
+      <button type="button" className="message-more-btn" aria-label="消息操作"
+        onClick={event => onOpenActions(event, rowKey)}><MoreHorizontal size={17} /></button>
+    </div>
+  )
 
   return (
     <motion.div
@@ -144,13 +150,16 @@ const MessageRow = React.memo(function MessageRow({
       className={`message-row ${message.role}${message.schedule_name ? ' scheduled-message' : ''}`}
       data-message-id={message.id}
     >
-      <button type="button" className="message-more-btn" aria-label="消息操作" onClick={event => onOpenActions(event, rowKey)}><MoreHorizontal size={17} /></button>
-      {message.role === 'summary' && (
+      {isAgentLike && (
         <div className="message-header">
           <div className="message-author">
-            <div className="avatar summary-avatar"><FileText size={15} /></div>
-            <span className="author-name">对话总结</span>
+            <span className="answer-icon" aria-hidden="true">
+              {message.role === 'summary' ? <FileText size={14} /> : <Terminal size={14} />}
+            </span>
+            <span className="author-name">{message.role === 'summary' ? '对话总结' : 'Agent'}</span>
+            {message.model && <span className="model-pill" title={message.model}>{formatModelName(message.model)}</span>}
           </div>
+          {messageMeta}
         </div>
       )}
 
@@ -204,7 +213,7 @@ const MessageRow = React.memo(function MessageRow({
             {!message.isThinking && message.content && (
               <div className="message-toolbar">
                 {resourceDetails && (
-                  <span className="message-resource-meta" title="本次运行资源与模型">
+                  <span className="message-resource-meta" title="本次运行用量">
                     <Gauge size={12} aria-hidden="true" />
                     <span>{resourceDetails}</span>
                   </span>
@@ -252,7 +261,6 @@ const MessageRow = React.memo(function MessageRow({
         ) : (
           <div className="user-content-wrapper">
             <div className="user-text-content">{message.content}</div>
-            {message.deliveryFailed && <span role="status">发送失败，内容已保留；可复制后重新发送</span>}
             <button
               className="user-copy-btn"
               title="复制发送内容"
@@ -264,11 +272,8 @@ const MessageRow = React.memo(function MessageRow({
           </div>
         )}
       </div>
-      {message.timestamp && (
-        <span className="message-time message-time-footer">
-          {formatTimestamp(message.timestamp)}
-        </span>
-      )}
+      {message.deliveryFailed && <span className="message-delivery-error" role="status">发送失败，可复制内容后重试</span>}
+      {!isAgentLike && messageMeta}
     </motion.div>
   )
 })

@@ -65,10 +65,10 @@ export function WelcomeScreen({
             <h2 className="session-hero-title">{activeConv.name}</h2>
             <div className="session-path-badge">
               <Folder size={13} style={{ flexShrink: 0 }} />
-              <span className="font-mono truncate" style={{ minWidth: 0 }}>{activeConv.path}</span>
+              <span className="font-mono truncate" style={{ minWidth: 0 }}>{activeConv.work_mode === 'general' ? '主目录 ~/' : activeConv.path}</span>
             </div>
 
-            {onUseStarter && (
+            {onUseStarter && activeConv.work_mode !== 'general' && (
               <div className="session-starter-block">
                 <div className="session-starter-grid">
                   {STARTER_PROMPTS.map(({ Icon, label, prompt }) => (

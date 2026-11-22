@@ -111,7 +111,7 @@ export function SortableConversationGroup({ conversations, label, disabled, rend
     }}
   >
     <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-      <div className="conversation-sort-group" role="list" aria-label={label}>
+      <div className="conversation-sort-group" data-single-session={ids.length === 1 || undefined} role="list" aria-label={label}>
         {conversations.map(conversation => <SortableConversation key={conversation.id}
           conversation={conversation} disabled={disabled || ids.length < 2} renderItem={renderItem} />)}
       </div>

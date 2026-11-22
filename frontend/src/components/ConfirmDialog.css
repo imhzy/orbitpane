@@ -2,7 +2,7 @@
 .confirm-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--bg-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -21,7 +21,7 @@
 .confirm-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: var(--radius-lg, var(--radius-lg));
+  border-radius: var(--radius-lg);
   padding: var(--space-6);
   width: 100%;
   max-width: 380px;
@@ -115,11 +115,11 @@
 }
 
 .confirm-delete-btn:hover {
-  background: var(--danger-text);
+  background: color-mix(in srgb, var(--danger-color) 85%, black);
 }
 
 .confirm-primary-btn:hover {
-  background: var(--accent-color);
+  background: var(--brand-hover);
 }
 
 .confirm-delete-btn:active,
@@ -136,7 +136,7 @@
   margin-bottom: var(--space-4);
   color: var(--danger-color);
   background: var(--danger-bg);
-  border: 1px solid var(--danger-color);
+  border: 1px solid var(--danger-border);
 }
 
 @media (max-width: 640px) {
@@ -145,7 +145,7 @@
     padding: 0;
   }
   .confirm-card {
-    padding: var(--space-6) var(--space-5) var(--space-8) var(--space-5);
+    padding: var(--space-6) max(var(--space-5), var(--sar)) max(var(--space-6), var(--sab)) max(var(--space-5), var(--sal));
     border-radius: 20px 20px 0 0;
     max-width: 100%;
     border-bottom: none;

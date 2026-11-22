@@ -22,6 +22,7 @@ class AgentRequest:
     history: tuple[Message, ...]
     model: str
     permission_mode: str = "workspace"
+    restart_ticket: str = ""
 
 
 @dataclass(frozen=True, slots=True)

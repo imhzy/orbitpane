@@ -19,6 +19,7 @@ from backend.app.application import (
     create_app,
 )
 from backend.app.security import ShareTokenCipher
+from backend.app.agents.base import AgentResult
 from backend.tests.helpers import test_settings
 
 
@@ -47,6 +48,49 @@ class ApplicationTests(IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("orbitpane_session", response.cookies)
         return {}
+
+    async def test_general_quick_create_runs_in_home_and_has_no_project_tools(self):
+        url = "/api/conversations"
+        payload = {"work_mode": "general"}
+        self.assertEqual((await self.client.post(url, json=payload)).status_code, 401)
+        await self.login_headers()
+        with patch.object(Path, "expanduser", lambda path: self.workspace if str(path) == "~" else path):
+            first = await self.client.post(url, json=payload)
+            self.assertEqual(first.status_code, 201, first.text)
+            general = first.json()
+            second = (await self.client.post(url, json=payload)).json()
+            self.assertNotEqual(general["name"], second["name"])
+            project = (await self.client.post(url, json={"name": "Home project", "path": "~"})).json()
+            self.assertEqual((project["work_mode"], project["path"]), ("project", str(self.workspace)))
+            self.assertEqual((general["work_mode"], general["path"]), ("general", "~"))
+            self.assertEqual(general["permission_mode"], "workspace")
+            conv_url = f'{url}/{general["id"]}'
+            self.assertEqual((await self.client.put(conv_url, json={"path": str(self.workspace)})).status_code, 422)
+            for suffix in ("files", "workspace-diff", "workspace-status"):
+                self.assertEqual((await self.client.get(f"{conv_url}/{suffix}")).status_code, 409)
+            renamed = await self.client.put(conv_url, json={"name": "Planning"})
+            self.assertEqual(renamed.json()["work_mode"], "general")
+            provider = self.app.state.providers.get(general["provider"])
+            coordinator = self.app.state.coordinator
+            conversation = self.app.state.database.get_conversation(general["id"])
+            with patch.object(provider, "run", new_callable=AsyncMock, return_value=AgentResult("ok")) as run:
+                await coordinator.submit(conversation, content="hello", model=None, provider_id=None)
+                await asyncio.wait_for(coordinator._tasks[conversation.id], timeout=2)
+            request = run.await_args.args[0]
+            self.assertEqual((request.working_directory, request.permission_mode),
+                             (str(self.workspace), "workspace"))
+            self.assertEqual(self.app.state.database.list_messages(second["id"]), [])
+
+    async def test_general_path_policy_and_project_create_validation(self):
+        await self.login_headers()
+        with patch.object(Path, "expanduser", lambda path: self.root.parent if str(path) == "~" else path):
+            denied = await self.client.post("/api/conversations", json={"work_mode": "general"})
+        self.assertEqual(denied.status_code, 400)
+        self.assertIn("ORBITPANE_ALLOWED_ROOTS", denied.json()["detail"])
+        for payload in ({"work_mode": "general", "path": str(self.workspace)}, {"name": "Project"},
+                        {"path": str(self.workspace)}, {"work_mode": "typo"}):
+            self.assertEqual((await self.client.post("/api/conversations", json=payload)).status_code, 422)
+        self.assertEqual(self.app.state.database.list_conversations(), [])
 
     async def test_share_preview_is_authenticated_filtered_and_not_published(self):
         database = self.app.state.database

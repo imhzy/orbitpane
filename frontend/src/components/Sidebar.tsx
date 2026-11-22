@@ -1,13 +1,13 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useReducedMotion } from 'framer-motion'
 import type { MotionValue } from 'framer-motion'
 import {
   X, MessageSquare, Plus, Trash2, Folder,
-  ChevronRight, Compass, FolderPlus,
+  ChevronRight, FolderPlus, PanelLeftClose, LayoutDashboard, SquarePen,
   Check, Pencil, Layers, HardDrive, RefreshCw, Cpu,
   Search, Star, Settings, Command, MoreHorizontal, ChevronDown, Maximize2, Minimize2,
-  Archive, ShieldAlert, ShieldCheck, ArrowUp, ArrowDown, GripVertical
+  Archive, ShieldAlert, ShieldCheck, ArrowUp, ArrowDown
 } from 'lucide-react'
 import { apiFetch } from '../lib/api'
 import { BACKGROUND_REFRESH_MS, TASK_CHANGE_EVENT } from '../lib/appEvents'
@@ -16,8 +16,8 @@ import { PanelResizeHandle } from './PanelResizeHandle'
 import { usePanelWidth } from '../hooks/usePanelWidth'
 import { LogoIcon } from '../LogoIcon'
 import type { Conversation, TaskRecord } from '../lib/types'
-import { hasProviderChoice } from '../lib/providers'
-import { sortConversations } from '../lib/conversationOrder'
+import { formatModelName, hasProviderChoice } from '../lib/providers'
+import { conversationGroupKey, conversationGroupName, groupConversations, sortConversations } from '../lib/conversationOrder'
 import { haptic } from '../lib/nativeFeedback'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import { Checkbox, Input, Select } from './FormControls'
@@ -68,7 +68,7 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
     providers, newConvName, setNewConvName, selectedDir, setSelectedDir,
     currentPath, setCurrentPath, selectedProvider, setSelectedProvider,
     selectedPermissionMode, setSelectedPermissionMode,
-    defaultProvider, items, loadDir, getBreadcrumbParts, createConversation,
+    defaultProvider, items, loadDir, getBreadcrumbParts, createConversation, isCreatingConversation,
     loadConversations, updateConversation, showToast, requestCloseDrawer,
     openSettings, settingsSection, setIsCmdPaletteOpen
   } = useAppContext()
@@ -110,6 +110,20 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
     if (window.innerWidth < 769) setIsDrawerOpen(false)
   }
   const [searchTerm, setSearchTerm] = useState('')
+  const searchRef = React.useRef<HTMLInputElement>(null)
+  const query = searchTerm.trim().toLocaleLowerCase()
+  const [collapsedProjects, setCollapsedProjects] = useState<Set<string>>(() => new Set())
+  const clearSearch = () => {
+    setSearchTerm('')
+    searchRef.current?.focus()
+  }
+  const toggleProject = (key: string) => setCollapsedProjects(previous => {
+    const next = new Set(previous)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    return next
+  })
+  const [refreshing, setRefreshing] = useState(false)
   const [isSorting, setIsSorting] = useState(false)
   const [isDirectoryExpanded, setIsDirectoryExpanded] = useState(false)
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 })
@@ -169,7 +183,8 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
 
   const beginLongPress = (event: React.PointerEvent, conversation: Conversation) => {
     if (event.pointerType !== 'touch') return
-    if ((event.target as Element).closest('button, input')) return
+    if ((event.target as Element).closest('button:not(.session-open), input')) return
+    suppressClickRef.current = false
     cancelLongPress()
     const position = projectMenuPosition(event.currentTarget)
     longPressRef.current = {
@@ -219,14 +234,17 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
     return () => document.removeEventListener('mousedown', close)
   }, [contextConv, menuRef])
 
-  const filteredConvs = sortConversations(conversations.filter(c =>
+  const filteredConvs = useMemo(() => sortConversations(conversations.filter(c =>
     !c.is_archived && (
-      c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.path.toLowerCase().includes(searchTerm.toLowerCase())
+      c.name.toLocaleLowerCase().includes(query) ||
+      c.path.toLocaleLowerCase().includes(query) ||
+      conversationGroupName(c).toLocaleLowerCase().includes(query)
     )
-  ))
-  const sortingDisabled = isReorderingConversations || editingConvId !== null || Boolean(searchTerm.trim())
-  const contextGroup = filteredConvs.filter(item => item.path === contextConv?.path && item.is_pinned === contextConv?.is_pinned)
+  )), [conversations, query])
+  const filteredGroups = useMemo(() => [...groupConversations(filteredConvs)], [filteredConvs])
+  const sortingDisabled = isReorderingConversations || editingConvId !== null || Boolean(query)
+  const contextGroup = contextConv ? filteredConvs.filter(item =>
+    conversationGroupKey(item) === conversationGroupKey(contextConv) && item.is_pinned === contextConv.is_pinned) : []
   const contextIndex = contextGroup.findIndex(item => item.id === contextConv?.id)
   const moveContextConversation = (direction: -1 | 1) => {
     const target = contextIndex + direction
@@ -290,16 +308,19 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
               </div>
             </div>
             <div className="header-actions">
-              <button 
-                className="icon-btn" 
-                title="刷新数据" 
-                onClick={() => {
-                  loadConversations(false)
-                  if (drawerMode === 'create') loadDir(currentPath)
-                  showToast('最新数据已刷新')
+              <button
+                className="icon-btn"
+                type="button"
+                title="刷新数据"
+                aria-label="刷新数据"
+                disabled={isConversationsLoading || refreshing}
+                onClick={async () => {
+                  setRefreshing(true)
+                  try { await loadConversations(false) }
+                  finally { setRefreshing(false) }
                 }}
               >
-                <RefreshCw size={14} className={isConversationsLoading ? 'animate-spin' : ''} />
+                <RefreshCw size={15} className={isConversationsLoading || refreshing ? 'animate-spin' : ''} />
               </button>
               <button
                 className="icon-btn"
@@ -307,15 +328,36 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
                 title="关闭菜单"
                 aria-label="关闭菜单"
               >
-                <X size={14} />
+                {isOverlayDrawer ? <X size={16} /> : <PanelLeftClose size={16} />}
               </button>
             </div>
           </div>
 
           <nav className="global-navigation" aria-label="工作台导航">
-            <button type="button" aria-current={!activeConv ? 'page' : undefined} onClick={navigateHome}><Compass size={17} />工作台</button>
+            <button type="button" aria-current={!activeConv ? 'page' : undefined} onClick={navigateHome}><LayoutDashboard size={17} />工作台</button>
+            <button type="button" disabled={isCreatingConversation} onClick={() => createConversation('general')}><SquarePen size={17} />新建通用会话</button>
           </nav>
-          <div className="sidebar-project-heading"><span><MessageSquare size={15} />项目与会话</span><button type="button" className="ui-btn ghost" aria-haspopup="dialog" onClick={() => setDrawerMode('create')}><Plus size={15} />打开项目</button></div>
+          <div className="sidebar-project-heading"><span>项目与会话</span><button type="button" className="ui-btn ghost" aria-haspopup="dialog" onClick={() => setDrawerMode('create')}><Plus size={15} />打开项目</button></div>
+          {conversations.length > 0 && (
+            <div className="sidebar-search-box">
+              <Search size={14} className="search-icon" />
+              <Input
+                ref={searchRef}
+                type="text"
+                autoComplete="off"
+                aria-label="搜索项目、会话或路径"
+                className="sidebar-search-input"
+                placeholder="搜索项目、会话或路径"
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+              />
+              {searchTerm && (
+                <button type="button" className="search-clear-btn" aria-label="清空搜索词" onClick={clearSearch}>
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+          )}
           <div className="drawer-panes">
             <motion.div
               className="drawer-pane"
@@ -325,65 +367,20 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
               initial={false}
             >
                 <div className="drawer-content">
-              {/* Search input for conversations */}
-              {conversations.length > 0 && (
-                <div className="sidebar-search-box">
-                  <Search size={14} className="search-icon" />
-                  <Input
-                    type="text"
-                    className="sidebar-search-input"
-                    placeholder="搜索项目或路径…"
-                    value={searchTerm}
-                    onChange={e => setSearchTerm(e.target.value)}
-                  />
-                  {searchTerm && (
-                    <button className="search-clear-btn" onClick={() => setSearchTerm('')}>
-                      <X size={12} />
-                    </button>
-                  )}
-                </div>
-              )}
-              {filteredConvs.length > 1 && <p className="sidebar-sort-hint">
-                <GripVertical size={12} aria-hidden="true" />
-                <span>{searchTerm.trim() ? '清空搜索后可调整顺序' : isReorderingConversations ? '正在保存顺序…' : '拖动手柄排序，也可在菜单中上移、下移'}</span>
-              </p>}
               {isConversationsLoading ? (
-                <div className="flex flex-col gap-2 p-2">
+                <div className="flex flex-col gap-2 p-2" role="status" aria-label="正在载入会话">
                   {[1, 2, 3].map(i => (
                     <div key={i} className="h-14 rounded-xl skeleton-shimmer" />
                   ))}
                 </div>
               ) : filteredConvs.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 opacity-70">
-                  <Compass size={44} className="text-[var(--accent-color)] mb-3 opacity-60" />
-                  <div className="text-center text-[var(--text-secondary)] text-[14px] font-medium">
-                    {searchTerm ? '未找到相关项目' : '暂无项目'}
-                  </div>
-                  <div className="text-center text-[var(--text-tertiary)] text-[12px] mt-1 mb-4">
-                    {searchTerm ? '尝试更改搜索关键词' : '点击下方按钮创建第一个项目'}
-                  </div>
-                  {searchTerm ? (
-                    <button 
-                      className="secondary-text-btn" 
-                      onClick={() => setSearchTerm('')}
-                      style={{ marginTop: 8 }}
-                    >
-                      清空搜索词
-                    </button>
-                  ) : (
-                    <button 
-                      className="cw-create-btn" 
-                      onClick={() => setDrawerMode('create')}
-                    >
-                      <Plus size={14} className="btn-icon" /> 立即创建
-                    </button>
-                  )}
+                <div className="sidebar-empty">
+                  {query ? <Search size={22} /> : <Folder size={22} />}
+                  <strong role="status">{query ? '没有匹配的会话' : '暂无会话'}</strong>
+                  {query && <button type="button" className="ui-btn ghost" onClick={clearSearch}>重置筛选</button>}
                 </div>
               ) : (
                 (() => {
-                  const pinnedConvs = filteredConvs.filter(c => c.is_pinned)
-                  const unpinnedConvs = filteredConvs.filter(c => !c.is_pinned)
-
                   const renderConvItem = (conv: Conversation, dragHandle: React.ReactNode) => {
                     const isEditing = editingConvId === conv.id && editingConvSurface === 'sidebar'
                     const isPinned = conv.is_pinned
@@ -395,16 +392,7 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
                     return (
                       <div 
                         key={conv.id} 
-                        className={`list-item ${activeConv?.id === conv.id ? 'selected' : ''} ${isPinned ? 'pinned-item' : ''}`}
-                        onClick={() => {
-                          if (suppressClickRef.current) {
-                            suppressClickRef.current = false
-                            return
-                          }
-                          if (!isEditing) {
-                            selectConversation(conv)
-                          }
-                        }}
+                        className={`list-item ${activeConv?.id === conv.id ? 'selected' : ''}`}
                         onPointerDown={event => beginLongPress(event, conv)}
                         onPointerMove={moveLongPress}
                         onPointerUp={cancelLongPress}
@@ -427,15 +415,20 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
                           ) : (
                             <>
                               <div className="item-title-row">
-                                <span className="item-title" title={conv.name}>{conv.name}</span>
-                                {task && <span className={`sidebar-task-status ${taskStatus.tone}`} title={`任务${taskStatus.label}`} aria-label={`任务${taskStatus.label}`}><TaskIcon size={12} /><span>{taskStatus.label}</span></span>}
+                                <button type="button" className="item-title session-open" title={conv.name}
+                                  aria-label={`打开会话 ${conv.name}`} aria-current={activeConv?.id === conv.id ? 'page' : undefined}
+                                  onClick={() => {
+                                    if (suppressClickRef.current) suppressClickRef.current = false
+                                    else selectConversation(conv)
+                                  }}>{conv.name}</button>
                                 {isPinned && <Star size={11} className="pin-star-icon" fill="currentColor" />}
                               </div>
                               <span className="item-meta-row">
-                                {showProviderTags && (
+                                {task && <span className={`sidebar-task-status ${taskStatus.tone}`} title={`任务${taskStatus.label}`} aria-label={`任务${taskStatus.label}`}><TaskIcon size={12} /><span>{taskStatus.label}</span></span>}
+                                {showProviderTags && !task && (
                                   <span className="item-provider-name">{badge.text}</span>
                                 )}
-                                <span className="item-meta-path">{conv.preferred_model ? `模型 · ${conv.preferred_model}` : '独立会话'}</span>
+                                {(conv.preferred_model || (!task && !showProviderTags)) && <span className="item-meta-path" title={conv.preferred_model || undefined}>{conv.preferred_model ? formatModelName(conv.preferred_model) : '独立会话'}</span>}
                               </span>
                             </>
                           )}
@@ -469,16 +462,27 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
                   }
 
                   return (
-                    <div className="flex flex-col gap-3">
-                      {[...new Set([...pinnedConvs, ...unpinnedConvs].map(item => item.path))].map(path => {
-                        const sessions = [...pinnedConvs, ...unpinnedConvs].filter(item => item.path === path)
-                        return <section className="sidebar-project-group" key={path}>
-                          <div className="sidebar-section-title" title={path}><Folder size={14} /><strong>{path.split('/').filter(Boolean).at(-1) || '/'}</strong><span>{sessions.length}</span></div>
-                          <small className="sidebar-project-path" title={path}>{path}</small>
-                          {[true, false].map(pinned => {
-                            const group = sessions.filter(item => item.is_pinned === pinned)
-                            return group.length > 0 && <SortableConversationGroup key={String(pinned)} conversations={group} label={`${path} ${pinned ? '置顶' : ''}会话`} disabled={sortingDisabled} renderItem={renderConvItem} onSortingChange={setIsSorting} />
-                          })}
+                    <div className="sidebar-project-list">
+                      {(query || isReorderingConversations) && <p role="status" className="sidebar-sort-hint">{isReorderingConversations ? '正在保存顺序…' : `找到 ${filteredConvs.length} 个会话`}</p>}
+                      {filteredGroups.map(([key, sessions]) => {
+                        const path = sessions[0].path
+                        const general = sessions[0].work_mode === 'general'
+                        const expanded = Boolean(query) || !collapsedProjects.has(key)
+                        const listId = `sidebar-project-${sessions[0].id}`
+                        return <section className="sidebar-project-group" key={key}>
+                          <button type="button" className="sidebar-group-toggle" aria-controls={listId} aria-expanded={expanded}
+                            disabled={Boolean(query)} onClick={() => toggleProject(key)} title={path}>
+                            {general ? <MessageSquare size={16} /> : <Folder size={16} />}
+                            <span className="sidebar-group-name"><strong>{conversationGroupName(sessions[0])}</strong><small>{path}</small></span>
+                            <span className="sidebar-group-count" aria-label={`${sessions.length} 个会话`}>{sessions.length}</span>
+                            <ChevronRight size={14} className="sidebar-group-chevron" />
+                          </button>
+                          <div id={listId} hidden={!expanded}>
+                            {expanded && [true, false].map(pinned => {
+                              const group = sessions.filter(item => item.is_pinned === pinned)
+                              return group.length > 0 && <SortableConversationGroup key={String(pinned)} conversations={group} label={`${path} ${pinned ? '置顶' : ''}会话`} disabled={sortingDisabled} renderItem={renderConvItem} onSortingChange={setIsSorting} />
+                            })}
+                          </div>
                         </section>
                       })}
                     </div>
@@ -494,7 +498,7 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
 
           <div className="sidebar-footer">
             <button type="button" className="sidebar-footer-btn sidebar-command-btn" onClick={() => setIsCmdPaletteOpen(true)}>
-              <Command size={16} /><span>搜索与快捷指令</span><kbd>⌘K</kbd>
+              <Command size={16} /><span>搜索与快捷指令</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
             </button>
             <button type="button" className="sidebar-footer-btn sidebar-settings-btn" onClick={() => openSettings()}>
               <Settings size={16} /><span>设置</span><ChevronRight size={14} />
@@ -720,7 +724,7 @@ export function Sidebar({ isVisible, drawerX }: SidebarProps) {
               )}
 
               <div className="cw-action cw-wizard-actions">
-                <button className="cw-create-btn" disabled={!canCreateProject}
+                <button className="cw-create-btn" disabled={!canCreateProject || isCreatingConversation}
                   title={!canLeaveFirstStep ? '请填写会话名称与目录' : !isSelectedProviderAvailable ? '所选 Agent 当前不可用' : !canCreateProject ? '请先确认完全访问模式的风险' : undefined}
                   onClick={() => { createConversation(); setIsAdvancedOpen(false); setUnrestrictedAcknowledged(false) }}>
                   <Plus size={16} strokeWidth={2.5} /><span>创建会话并打开项目</span>

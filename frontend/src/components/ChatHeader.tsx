@@ -2,10 +2,10 @@ import { useState, useRef, useEffect } from 'react'
 import { Menu, Pencil, Eraser, Download, FileText, MoreVertical, WifiOff, Loader2, ListChecks, Share2, Settings, Clock } from 'lucide-react'
 import { LogoIcon } from '../LogoIcon'
 import { ShareDialog } from './ShareDialog'
-import { hasProviderChoice } from '../lib/providers'
 import { haptic } from '../lib/nativeFeedback'
 import { openInspectorPanel, OPEN_SHARE_EVENT } from '../lib/appEvents'
 import { useEscapeLayer } from '../hooks/useEscapeLayer'
+import { useFocusTrap } from '../hooks/useFocusTrap'
 import { MobileBottomSheet } from './MobileBottomSheet'
 import { ConversationNameInput } from './ConversationNameInput'
 
@@ -33,7 +33,6 @@ export function ChatHeader(_props: ChatHeaderProps) {
       : isReconnecting
         ? 'connecting'
         : 'offline'
-  const showProviderTags = hasProviderChoice(providers)
   const providerBadge = getProviderBadge(activeConv?.provider, providers)
   const ProviderIcon = providerBadge.Icon
 
@@ -55,6 +54,7 @@ export function ChatHeader(_props: ChatHeaderProps) {
     return () => query.removeEventListener('change', sync)
   }, [])
 
+  const menuRef = useFocusTrap<HTMLDivElement>(isActionsMenuOpen && !isMobileViewport, { trapTab: false })
   useEscapeLayer(isActionsMenuOpen, () => setIsActionsMenuOpen(false))
 
   /* The overflow menu owns the dialog, so the command palette asks for it the
@@ -131,8 +131,9 @@ export function ChatHeader(_props: ChatHeaderProps) {
             <FileText size={14} />
             <span>总结对话</span>
           </button>
+          <div className="actions-dropdown-divider" />
           <button
-            role="menuitem" className="actions-dropdown-item"
+            role="menuitem" className="actions-dropdown-item destructive"
             onClick={() => {
               clearMessages()
               setIsActionsMenuOpen(false)
@@ -174,10 +175,12 @@ export function ChatHeader(_props: ChatHeaderProps) {
               editingConvId === activeConv.id && editingConvSurface === 'header' ? (
                 <ConversationNameInput conversationId={activeConv.id} />
               ) : (
-                <span className="conv-title-trigger">
-                  <span className="active-conv-title-text" title={activeConv.name}>{activeConv.name}</span>
-                  <button type="button" className="icon-btn" aria-label="重命名会话" onClick={() => startEditingConv(activeConv, 'header')}><Pencil size={13} /></button>
-                </span>
+                <button type="button" className="conv-title-trigger conversation-rename"
+                  aria-label="重命名会话" aria-describedby="header-conversation-name" title="重命名会话"
+                  onClick={() => startEditingConv(activeConv, 'header')}>
+                  <span id="header-conversation-name" className="active-conv-title-text" title={activeConv.name}>{activeConv.name}</span>
+                  <Pencil size={13} className="edit-title-icon" />
+                </button>
               )
             ) : (
               <div className="brand-title-group header-app-mark">
@@ -186,7 +189,7 @@ export function ChatHeader(_props: ChatHeaderProps) {
             )}
           </div>
           {activeConv && (
-            <div className="header-path"><button className="breadcrumb-home" onClick={showProjectHome}>工作台</button><span> / {activeConv.path.split('/').filter(Boolean).at(-1) || '/'} / 会话</span><span className="header-task-state"> · {isAgentThinking ? '执行中' : activeTaskCount > 0 ? `${activeTaskCount} 个活动任务` : '就绪'}</span></div>
+            <div className="header-path"><button className="breadcrumb-home" onClick={showProjectHome}>工作台</button><span> / {activeConv.work_mode === 'general' ? '通用会话' : `${activeConv.path.split('/').filter(Boolean).at(-1) || '/'} / 会话`}</span><span className="header-task-state"> · {isAgentThinking ? '执行中' : activeTaskCount > 0 ? `${activeTaskCount} 个活动任务` : '就绪'}</span></div>
           )}
         </div>
       </div>
@@ -195,25 +198,22 @@ export function ChatHeader(_props: ChatHeaderProps) {
       <div className="header-actions">
 
         {activeConv && (
-          <div className="header-connection">
-            <div className="run-config-control">
-              <button
-                type="button"
-                className={`run-config-link ${connectionState}`}
-                onClick={() => {
-                  if (!isConnected && activeConv) connectWebSocket(activeConv, true)
-                }}
-                disabled={isConnected}
-                aria-label={isConnected ? 'Agent 实时连接正常' : isReconnecting ? '正在连接 Agent' : '连接已断开，点击重新连接'}
-                title={isConnected ? 'Agent 实时连接正常' : isReconnecting ? '正在连接 Agent' : '点击重新连接'}
-              >
-                {connectionState === 'connecting'
-                  ? <Loader2 size={12} className="animate-spin" />
-                  : connectionState === 'offline'
-                    ? <WifiOff size={12} />
-                    : <span className={`provider-orbit-mark ${showProviderTags ? getProviderBadge(activeConv.provider, providers).className : 'badge-default'}`} />}
-              </button>
-            </div>
+          <div className={`header-connection connection-${connectionState}`}>
+            <button
+              type="button"
+              className="chat-connection-status"
+              onClick={() => connectWebSocket(activeConv, true)}
+              disabled={isConnected || isReconnecting}
+              aria-label={isConnected ? 'Agent 实时连接正常' : isReconnecting ? '正在连接 Agent' : '连接已断开，点击重新连接'}
+              title={isConnected ? 'Agent 实时连接正常' : isReconnecting ? '正在连接 Agent' : '点击重新连接'}
+            >
+              {connectionState === 'connecting'
+                ? <Loader2 size={12} className="animate-spin" />
+                : connectionState === 'offline'
+                  ? <WifiOff size={12} />
+                  : <span className="chat-connection-dot" />}
+              <span>{isConnected ? '已连接' : isReconnecting ? '连接中' : '重新连接'}</span>
+            </button>
           </div>
         )}
 
@@ -243,6 +243,12 @@ export function ChatHeader(_props: ChatHeaderProps) {
             aria-label="会话操作"
             aria-expanded={isActionsMenuOpen}
             aria-haspopup="menu"
+            onKeyDown={event => {
+              if (event.key === 'ArrowDown' && !isActionsMenuOpen) {
+                event.preventDefault()
+                setIsActionsMenuOpen(true)
+              }
+            }}
             onClick={() => {
               haptic('selection')
               setIsActionsMenuOpen(!isActionsMenuOpen)
@@ -254,8 +260,29 @@ export function ChatHeader(_props: ChatHeaderProps) {
           <AnimatePresence>
             {isActionsMenuOpen && !isMobileViewport && (
               <motion.div
+                ref={menuRef}
                 className="actions-dropdown-menu"
                 role="menu"
+                aria-label="会话操作"
+                onBlur={event => {
+                  if (event.relatedTarget && !actionsMenuRef.current?.contains(event.relatedTarget)) {
+                    setIsActionsMenuOpen(false)
+                  }
+                }}
+                onKeyDown={event => {
+                  const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+                  const current = items.indexOf(document.activeElement as HTMLButtonElement)
+                  let next: number
+                  switch (event.key) {
+                    case 'Home': next = 0; break
+                    case 'End': next = items.length - 1; break
+                    case 'ArrowDown': next = (current + 1) % items.length; break
+                    case 'ArrowUp': next = (current - 1 + items.length) % items.length; break
+                    default: return
+                  }
+                  event.preventDefault()
+                  items[next]?.focus()
+                }}
                 initial={{ opacity: 0, y: -6, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4, scale: 0.98 }}

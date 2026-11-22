@@ -4,7 +4,7 @@ import { LogoIcon } from '../LogoIcon'
 import { apiFetch, ApiError } from '../lib/api'
 import { loginWithPasskey, passkeyError, supportsPasskeys } from '../lib/passkeys'
 import { readText, writeText } from '../lib/storage'
-import { Lock, AlertCircle, UserRoundKey } from 'lucide-react'
+import { LockKeyhole, AlertCircle, UserRoundKey } from 'lucide-react'
 import './Login.css'
 import { Input } from './FormControls'
 
@@ -20,6 +20,15 @@ export function Login({ onLogin }: { onLogin: () => void }) {
   const loading = loadingMethod !== null
   const pinError = error?.method === 'pin'
   const inputRef = useRef<HTMLInputElement>(null)
+  const focusPinOnOpen = useRef(window.matchMedia('(pointer: fine)').matches)
+
+  useEffect(() => {
+    if (usePin && focusPinOnOpen.current) inputRef.current?.focus({ preventScroll: true })
+  }, [usePin])
+
+  useEffect(() => {
+    if (error?.method === 'pin') inputRef.current?.focus({ preventScroll: true })
+  }, [error])
 
   /* The screen sizes itself to the visual viewport, so the field is normally
      already inside the strip the keyboard leaves. It is not on a short phone
@@ -29,7 +38,7 @@ export function Login({ onLogin }: { onLogin: () => void }) {
      fits, which is the common one. */
   const revealInput = useCallback(() => {
     if (document.activeElement !== inputRef.current) return
-    inputRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    inputRef.current?.scrollIntoView({ block: 'nearest' })
   }, [])
 
   useEffect(() => {
@@ -81,87 +90,73 @@ export function Login({ onLogin }: { onLogin: () => void }) {
   }
 
   return (
-    <div className="login-screen">
+    <main className="login-screen">
       <div className="login-scroll">
         <div className="login-card">
-          <div className="login-header">
-            <div className="login-brand-row">
-              <LogoIcon size={44} />
-              <h1 className="login-brand-title">OrbitPane</h1>
-            </div>
-            {/* One line of orientation. The card previously showed a name and a
-                field with nothing to say what this machine is. */}
+          <div className="login-art">
+            <div className="login-brand-row"><LogoIcon size={32} /><span>OrbitPane</span></div>
           </div>
-
-          <div className="login-form-area">
-            {usePin && <form onSubmit={handleSubmit} className="login-form-area">
-              <div className="login-input-group">
-                <label htmlFor="login-pin" className="login-input-label">访问 PIN</label>
-                <div className="login-input-wrapper">
-                  <Input
-                    id="login-pin"
-                    ref={inputRef}
-                    type="password"
-                    autoComplete="current-password"
-                    value={pin}
-                    onChange={e => { setPin(e.target.value); setError(null); }}
-                    // The resize listener catches the keyboard opening; this catches
-                    // a re-focus while it is already up, when no resize fires.
-                    onFocus={() => window.setTimeout(revealInput, 300)}
-                    placeholder="输入访问 PIN"
-                    className={`login-input ${pinError ? 'login-input-error' : ''}`}
-                    autoFocus
-                    disabled={loading}
-                    aria-label="输入访问 PIN"
-                    aria-invalid={pinError}
-                    aria-describedby={pinError ? 'login-error' : undefined}
-                  />
-                  <Lock className="login-input-icon" size={18} strokeWidth={2.5} aria-hidden="true" />
+          <section className="login-panel" aria-labelledby="login-title">
+            <header>
+              <h1 id="login-title">登录工作台</h1>
+              <p>{usePin ? '输入访问 PIN，继续你的工作。' : '使用通行密钥验证身份，继续你的工作。'}</p>
+            </header>
+            <div className="login-form-area">
+              {usePin && <form onSubmit={handleSubmit} className="login-form-area">
+                <div className="login-input-group">
+                  <label htmlFor="login-pin">访问 PIN</label>
+                  <div className="login-input-wrapper">
+                    <Input
+                      id="login-pin"
+                      ref={inputRef}
+                      type="password"
+                      autoComplete="current-password"
+                      enterKeyHint="go"
+                      value={pin}
+                      onChange={e => { setPin(e.target.value); setError(null) }}
+                      onFocus={revealInput}
+                      placeholder="输入访问 PIN"
+                      className={`login-input ${pinError ? 'login-input-error' : ''}`}
+                      readOnly={loading}
+                      aria-invalid={pinError}
+                      aria-describedby={pinError ? 'login-error' : undefined}
+                    />
+                    <LockKeyhole className="login-input-icon" size={17} aria-hidden="true" />
+                  </div>
                 </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading || !pin.trim()}
-                className={`login-submit-btn${passkeysSupported ? ' login-pin-submit' : ''}`}
-                aria-busy={loadingMethod === 'pin'}
-                aria-label={loadingMethod === 'pin' ? '正在使用 PIN 登录' : '使用 PIN 登录'}
+                <button type="submit" disabled={loading || !pin.trim()} className="login-submit-btn"
+                  aria-busy={loadingMethod === 'pin'}>
+                  {loadingMethod === 'pin' && <span className="login-spinner" aria-hidden="true" />}
+                  <span>{loadingMethod === 'pin' ? '正在登录…' : '使用 PIN 登录'}</span>
+                </button>
+              </form>}
+              {passkeysSupported && <button
+                type="button"
+                className={`login-submit-btn ${usePin ? 'login-secondary' : ''}`}
+                disabled={loading}
+                onClick={handlePasskey}
+                aria-busy={loadingMethod === 'passkey'}
               >
-                {loadingMethod === 'pin' && <span className="login-spinner" aria-hidden="true" />}
-                <span>使用 PIN 登录</span>
-              </button>
-            </form>}
-            {usePin && passkeysSupported && <div className="login-method-divider" aria-hidden="true" />}
-            {passkeysSupported && <button
-              type="button"
-              className="login-submit-btn login-passkey-btn"
-              disabled={loading}
-              onClick={handlePasskey}
-              aria-busy={loadingMethod === 'passkey'}
-              aria-label={loadingMethod === 'passkey' ? '正在使用通行密钥登录' : '使用通行密钥登录'}
-            >
-              {loadingMethod === 'passkey'
-                ? <span className="login-spinner" aria-hidden="true" />
-                : <UserRoundKey size={20} aria-hidden="true" />}
-              <span>使用通行密钥登录</span>
-            </button>}
-            <AnimatePresence>
-              {error && <motion.div id="login-error" role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="login-error-message">
-                <AlertCircle size={14} aria-hidden="true" /><span>{error.message}</span>
-              </motion.div>}
-            </AnimatePresence>
-            {passkeysSupported && !usePin && (
-              <button type="button" className="login-switch-btn" disabled={loading} onClick={() => { setUsePin(true); setError(null); setPin('') }}>
-                使用 PIN 登录
-              </button>
-            )}
-          </div>
-
+                {loadingMethod === 'passkey'
+                  ? <span className="login-spinner" aria-hidden="true" />
+                  : <UserRoundKey size={19} aria-hidden="true" />}
+                <span>{loadingMethod === 'passkey' ? '正在验证…' : '使用通行密钥登录'}</span>
+              </button>}
+              <AnimatePresence>
+                {error && <motion.div id="login-error" role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="login-error-message">
+                  <AlertCircle size={16} aria-hidden="true" /><span>{error.message}</span>
+                </motion.div>}
+              </AnimatePresence>
+              {passkeysSupported && !usePin && (
+                <button type="button" className="login-submit-btn login-secondary" disabled={loading}
+                  onClick={() => { focusPinOnOpen.current = true; setUsePin(true); setError(null); setPin('') }}>
+                  <LockKeyhole size={17} aria-hidden="true" />使用 PIN 登录
+                </button>
+              )}
+            </div>
+          </section>
         </div>
       </div>
-      {/* Fine print belongs to the screen, not inside the card: a build number
-          centred under the primary action read as part of the form. */}
-      <div className="login-footer">OrbitPane v2.1</div>
-    </div>
+    </main>
   )
 }

@@ -306,12 +306,29 @@ pm2 start backend/main.py --name orbitpane-backend --interpreter python3
 pm2 save
 ```
 
-After backend changes:
+### Self-rebuild and restart
+
+From the deployed checkout, run the same command an OrbitPane agent uses when
+asked to edit OrbitPane and restart it.
 
 ```bash
-pm2 restart orbitpane-backend --update-env
-pm2 status orbitpane-backend
+./scripts/rebuild-restart.sh
 ```
+
+The script runs the backend tests, Python compilation, frontend lint and a
+staged production build. A build failure keeps the previous frontend in place.
+In a host terminal it then restarts the PM2 process, checks its status and
+probes the backend health endpoint. Use a host terminal for the first upgrade
+from a backend that predates restart handoffs.
+
+The deployed repository's sessions and general sessions whose home contains
+that checkout receive a per-turn restart ticket. After a successful build the
+script signals the backend and returns. Finish the reply to release the
+restart. Once the reply is saved, a detached worker runs the fixed PM2 and
+health checks. Closing the browser leaves this sequence running. A failed or
+interrupted turn discards its ticket. Other active tasks follow the usual
+backend shutdown behavior. Inspect the most recent restart with
+`./scripts/rebuild-restart.sh --status`.
 
 Use the maintained configuration in [`deploy/nginx/`](../deploy/nginx/) rather
 than a minimal proxy example. Adapt the domain, TLS certificate paths and

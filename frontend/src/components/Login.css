@@ -1,354 +1,140 @@
-/* Login Screen.
-
-   This is a passkey and PIN prompt for a single-user self-hosted tool, not a landing page,
-   so there is no marketing copy, no glass panel and no illustration. What it
-   does need is *presence*: the previous version put a grey bordered card and a
-   grey disabled button in the middle of a black field, which is the visual
-   signature of a form that has not been designed at all. A card also implies
-   siblings, and this screen has none.
-
-   The card is gone. The lockup and the field sit directly on the page in one
-   measured column, and a single very soft accent glow behind the mark gives
-   the composition a centre so the emptiness around it reads as margin. */
 .login-screen {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  /* iOS does not resize the layout viewport for the keyboard: it shrinks the
-     *visual* viewport and leaves 100dvh at its full height. Because <body> is
-     pinned position:fixed and every ancestor is overflow:hidden, a 100dvh
-     screen could not be scrolled back either, so the centred card sat behind
-     the keyboard with no way to reach the field. --app-height is the visual
-     viewport height, republished on every visualViewport resize, so the screen
-     is exactly the strip that is actually visible. */
   height: var(--app-height, 100dvh);
   background: var(--bg-primary);
-  overflow: hidden;
+  color: var(--text-primary);
 }
 
-/* The lockup and the field scroll inside that strip. On a small phone — and on
-   any phone in landscape — the keyboard leaves less room than the card needs,
-   and a logo scrolled off the top is recoverable where a hidden input is not. */
 .login-scroll {
-  position: relative;
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  height: 100%;
+  padding: max(24px, var(--sat)) max(24px, var(--sar)) max(24px, var(--sab)) max(24px, var(--sal));
   overflow-y: auto;
-  overflow-x: hidden;
   overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  padding:
-    max(var(--space-5), var(--sat))
-    max(var(--space-5), var(--sar))
-    max(var(--space-10), var(--sab))
-    max(var(--space-5), var(--sal));
-  /* The strip is a height the layout viewport never reports — @media
-     (max-height) still sees the full screen while the keyboard is up — so the
-     screen has to ask its own box. */
-  container-type: size;
-  container-name: login;
-}
-
-/* Keyboard up, the footer is gone, so the room held for it goes to the card. */
-.keyboard-open .login-scroll {
-  padding-bottom: max(var(--space-4), var(--sab));
-}
-
-/* Two stops, both extremely low alpha. Anything stronger and it becomes a
-   gradient background, which is the other way this screen goes wrong. */
-.login-screen::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(760px, 140vw);
-  aspect-ratio: 1;
-  transform: translate(-50%, -62%);
-  background: radial-gradient(
-    circle,
-    var(--accent-subtle-bg) 0%,
-    transparent 62%
-  );
-  opacity: 0.75;
-  pointer-events: none;
+  container: login / size;
 }
 
 .login-card {
+  display: grid;
+  grid-template-columns: minmax(0, .95fr) minmax(0, 1fr);
+  flex: none;
+  width: min(100%, 880px);
+  min-height: 460px;
+  margin-block: auto;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: 24px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-float);
+}
+
+.login-art {
   position: relative;
-  width: 100%;
-  max-width: 320px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  /* Auto margins centre the card while it fits and collapse to zero when it
-     does not, which leaves the top of the column reachable by scrolling.
-     align-items:center centres the overflow instead, putting the mark above
-     the scroll origin where nothing can bring it back. */
-  flex-shrink: 0;
-  margin: auto 0;
-}
-
-/* 32px between lockup and form is right on a full screen and is a twelfth of
-   what is left when the keyboard is up. */
-.keyboard-open .login-card {
-  gap: var(--space-5);
-}
-
-/* Logo Area. The mark carries the screen, so it is set at a size that can
-   actually be seen rather than at list-item scale. */
-.login-header {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
-  text-align: center;
+  padding: 28px;
+  background: #030a14 url('../assets/orbit-ice.webp') 58% center / cover no-repeat;
 }
 
 .login-brand-row {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-3-5);
-  color: var(--text-primary);
-}
-
-.login-brand-title {
-  font-family: var(--font-heading);
-  font-weight: 600;
-  font-size: var(--text-xl);
-  line-height: 1.2;
-  letter-spacing: var(--tracking-display);
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.login-brand-sub {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  color: var(--text-tertiary);
-}
-
-/* Form */
-.login-form-area {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.login-input-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-/* The label was a second heading above a field whose placeholder already
-   said the same words. The placeholder is the label here. */
-.login-input-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.login-input-wrapper {
+  display: inline-flex;
   position: relative;
-  display: flex;
   align-items: center;
+  gap: 8px;
+  color: #f5f9ff;
+  font: 620 21px/1.2 var(--font-heading);
+  letter-spacing: -.055em;
 }
+.login-brand-row svg { --accent-color: #a1caff; }
 
-.login-input-icon {
-  position: absolute;
-  left: var(--space-3-5);
-  color: var(--text-tertiary);
-  transition: color var(--transition-fast);
+.login-panel {
+  align-self: center;
+  padding: clamp(32px, 5vw, 60px);
 }
+.login-panel h1 {
+  margin: 0;
+  font: 650 clamp(26px, 3vw, 34px)/1.25 var(--font-heading);
+  letter-spacing: var(--tracking-display);
+}
+.login-panel header p { margin: 10px 0 28px; color: var(--text-secondary); font-size: var(--text-sm); }
 
+.login-form-area, .login-input-group { display: grid; gap: 12px; }
+.login-input-group { gap: 6px; }
+.login-input-group label { font-size: var(--text-xs); font-weight: 600; color: var(--text-secondary); }
+.login-input-wrapper { position: relative; display: flex; align-items: center; }
+.login-input-icon { position: absolute; left: 14px; color: var(--text-tertiary); pointer-events: none; }
 .login-input {
   width: 100%;
-  height: 44px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
-  color: var(--text-primary);
-  padding: 0 var(--space-3-5) 0 44px;
+  min-height: 46px;
+  padding: 8px 14px 8px 42px;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  /* 16px: iOS Safari zooms the page when a focused input renders below it. */
+  background: var(--bg-input);
+  color: var(--text-primary);
   font-size: var(--text-input);
-  font-family: var(--font-sans);
-  /* A PIN is digits read back one at a time; proportional figures make a
-     four-digit string of dots and numerals sit unevenly. */
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  outline: none;
-  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
-
-.login-input::placeholder {
-  color: var(--text-tertiary);
-  letter-spacing: normal;
-}
-
-.login-input:focus {
-  border-color: var(--accent-color);
-  box-shadow: 0 0 0 3px var(--accent-subtle-bg);
-}
-
-.login-input:focus ~ .login-input-icon,
-.login-input:not(:placeholder-shown) ~ .login-input-icon {
-  color: var(--accent-color);
-}
-
-.login-input-error,
-.login-input-error:focus {
-  border-color: var(--danger-color);
-  box-shadow: 0 0 0 3px var(--danger-bg);
-}
-
-.login-input-error ~ .login-input-icon {
-  color: var(--danger-color);
-}
-
-.login-error-message {
-  font-size: var(--text-xs);
-  color: var(--danger-text);
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  overflow: hidden;
-}
+.login-input:focus { outline: 2px solid var(--border-focus); outline-offset: 1px; }
+.login-input:focus ~ .login-input-icon { color: var(--accent-text); }
+.login-input-error { border-color: var(--danger-color); }
 
 .login-submit-btn {
-  width: 100%;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3-5);
-  border-radius: var(--radius-md);
-  border: none;
-  background: var(--brand-primary);
-  color: var(--on-brand);
-  font-family: var(--font-sans);
-  font-size: var(--text-md);
-  font-weight: 600;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
-  cursor: pointer;
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), opacity var(--transition-fast);
-}
-
-.login-submit-btn:hover:not(:disabled) {
-  /* Keep white labels at the brand fill's contrast level in both themes. */
-  background: color-mix(in srgb, var(--brand-primary) 88%, black);
-}
-
-.login-submit-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
-}
-
-.login-spinner {
-  width: 18px;
-  height: 18px;
-  border: 2px solid currentColor;
-  border-radius: 50%;
-  border-right-color: transparent;
-  animation: spin 0.8s linear infinite;
-}
-
-/* Footer */
-.login-footer {
-  position: absolute;
-  bottom: max(var(--space-5), var(--sab-chrome));
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: var(--text-2xs);
-  font-family: var(--font-mono);
-  color: var(--text-tertiary);
-  opacity: 0.6;
-  transition: opacity var(--transition-normal), visibility var(--transition-normal);
-}
-
-/* A build number is not worth a line of the strip above the keyboard, and it
-   sits over the card once that strip is short. */
-.keyboard-open .login-footer {
-  opacity: 0;
-  visibility: hidden;
-}
-
-/* Size queries measure the space actually left above the keyboard. Hide the
-   subtitle and then the brand when that space is short; the PIN form and the
-   passkey action stay reachable inside the scroll container. */
-@container login (max-height: 256px) {
-  .login-brand-sub { display: none; }
-}
-
-@container login (max-height: 224px) {
-  .login-header { display: none; }
-}
-
-/* PIN stays ready for the remembered habit; the filled passkey action carries
-   the visual emphasis and starts authentication directly. */
-.login-pin-submit {
-  background: var(--bg-input);
-  border: 1px solid var(--border-strong);
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-
-.login-pin-submit:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
-  border-color: var(--text-tertiary);
-}
-
-.login-method-divider {
-  height: 1px;
-  background: var(--border-color);
-  margin-block: var(--space-2);
-}
-
-.login-passkey-btn {
-  min-height: 48px;
-}
-
-.login-switch-btn {
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3-5);
-  background: transparent;
-  border: none;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  color: var(--text-secondary);
-  font-family: var(--font-sans);
+  background: var(--brand-primary);
+  color: var(--on-brand);
   font-size: var(--text-sm);
+  font-weight: 600;
   cursor: pointer;
-  transition: background-color var(--transition-fast), color var(--transition-fast), opacity var(--transition-fast);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+.login-submit-btn:hover:not(:disabled) { background: var(--brand-hover); }
+.login-secondary { color: var(--text-secondary); border-color: var(--border-color); background: var(--bg-card); }
+.login-secondary:hover:not(:disabled) { background: var(--bg-surface-hover); border-color: var(--border-strong); }
+.login-submit-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+.login-error-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: var(--text-xs);
+}
+.login-error-message svg { flex: none; margin-top: 2px; }
+.login-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
 }
 
-.login-switch-btn:hover:not(:disabled) {
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
+@container login (max-width: 620px) {
+  .login-card { width: min(420px, 100%); min-height: 0; grid-template-columns: 1fr; border-radius: 18px; }
+  .login-art { min-height: clamp(124px, 22cqh, 174px); padding: 20px; background-position: center 44%; }
+  .login-art::before { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, rgb(2 8 19 / 82%), transparent 67%); }
+  .login-brand-row { font-size: 18px; }
+  .login-brand-row svg { width: 28px; }
+  .login-panel { padding: 24px; }
+  .login-panel header p { margin-bottom: 20px; }
 }
 
-.login-switch-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-
-.login-submit-btn:focus-visible,
-.login-switch-btn:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 3px;
+@container login (max-height: 420px) {
+  .login-card { min-height: 0; }
+  .login-art { display: none; }
+  .login-card { width: min(420px, 100%); grid-template-columns: 1fr; }
+  .login-panel { padding: 16px 22px; }
+  .login-panel header p { margin-bottom: 14px; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .login-screen::before { display: none; }
-  .login-submit-btn,
-  .login-switch-btn,
-  .login-input { transition: none; }
-  .login-spinner { animation: none; }
+@container login (max-height: 250px) {
+  .login-panel header { display: none; }
 }

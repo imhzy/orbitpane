@@ -10,4 +10,5 @@ backend/__pycache__/
 .env
 .pytest_cache/
 .coverage
+.orbitpane-restart/
 htmlcov/

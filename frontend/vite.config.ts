@@ -14,6 +14,7 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         importScripts: ['push-worker.js'],
+        globPatterns: ['**/*.{js,wasm,css,html}', 'assets/orbit-ice-*.webp'],
         // A share link is opened by people who do not have the app installed,
         // and main.tsx never registers a worker on that route. Keeping /s/ out
         // of the navigation fallback stops an *already installed* worker from
@@ -26,8 +27,8 @@ export default defineConfig({
         short_name: 'OrbitPane',
         description: 'OrbitPane - Secure, self-hosted coding agent workspace',
         // Static launch fallback; the document supplies the active theme.
-        theme_color: '#f6f5f3',
-        background_color: '#f6f5f3',
+        theme_color: '#f5f7fb',
+        background_color: '#f5f7fb',
         display: 'standalone',
         start_url: '/',
         scope: '/',

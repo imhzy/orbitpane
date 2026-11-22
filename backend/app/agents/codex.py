@@ -393,7 +393,8 @@ class CodexCliProvider(AgentProvider):
     ) -> AgentResult:
         process = await asyncio.create_subprocess_exec(
             *command,
-            env={**os.environ, **plugin_environment(self.settings, request)},
+            env={**os.environ, **plugin_environment(self.settings, request),
+                 "ORBITPANE_RESTART_TICKET": request.restart_ticket},
             stdin=asyncio.subprocess.DEVNULL,
             cwd=request.working_directory,
             stdout=asyncio.subprocess.PIPE,

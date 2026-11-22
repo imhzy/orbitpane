@@ -75,7 +75,7 @@ async def main():
         await page.add_init_script(socket_stub)
         await page.goto(BASE + '/?id=1&panel=schedules')
         await expect(page.get_by_role('tab', name='定时', exact=True)).to_have_attribute('aria-selected', 'true')
-        await page.get_by_role('button', name='创建第一个任务').click()
+        await page.get_by_role('button', name='创建定时任务', exact=True).click()
         await page.get_by_label('任务名称', exact=True).fill('Weekly review')
         await page.get_by_label('Agent 命令', exact=True).fill('Review recent changes')
         await page.get_by_label('间隔', exact=True).fill('1')

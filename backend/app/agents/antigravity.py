@@ -159,6 +159,7 @@ class AntigravityProvider(AgentProvider):
             for key in ("http_proxy", "https_proxy", "all_proxy"):
                 environment[key] = self.settings.antigravity_proxy_url
         environment["PYTHONUNBUFFERED"] = "1"
+        environment["ORBITPANE_RESTART_TICKET"] = request.restart_ticket
         environment.update(await prepare_antigravity(self.settings, request))
 
         logger.debug("Starting Antigravity for project %s", request.conversation_id)

@@ -48,11 +48,16 @@ python3 -m compileall -q backend
 cd frontend && npm run lint && npm run build
 ```
 
-After backend changes on the deployed Linux host:
+When the user asks to modify OrbitPane and restart it, run the following script
+once after editing. Use it for backend deployments on the Linux host as well.
+It runs all checks above, rebuilds `frontend/dist`, and handles the PM2 restart.
 
 ```bash
-pm2 restart orbitpane-backend --update-env
-pm2 status orbitpane-backend
+./scripts/rebuild-restart.sh
 ```
 
-After frontend changes, ensure `frontend/dist` is rebuilt.
+Inside OrbitPane, finish the reply once the script reports a successful
+handoff. The backend saves the reply before the detached worker restarts
+`orbitpane-backend` and checks its HTTP health. Report a handoff as pending
+until `./scripts/rebuild-restart.sh --status` shows the successful check.
+After frontend-only changes, ensure `frontend/dist` is rebuilt.

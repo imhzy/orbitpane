@@ -132,7 +132,7 @@ export function SharedConversation({ token }: SharedConversationProps) {
     document.documentElement.setAttribute('data-theme', theme)
     writeText('theme', theme)
     document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
-      meta.setAttribute('content', theme === 'dark' ? '#09090b' : '#ffffff')
+      meta.setAttribute('content', theme === 'dark' ? '#0d1422' : '#f5f7fb')
     })
   }, [theme])
 

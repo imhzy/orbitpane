@@ -93,6 +93,7 @@ export function WorkspaceInspector({ onActiveTaskCountChange }: WorkspaceInspect
   const inspectorRequestRef = useRef(0)
 
   const activeConversationId = activeConv?.id ?? null
+  const hasProject = !!activeConv && activeConv.work_mode !== 'general'
   const connectionState = !activeConv
     ? 'idle'
     : isConnected
@@ -115,12 +116,14 @@ export function WorkspaceInspector({ onActiveTaskCountChange }: WorkspaceInspect
     // repository. Awaited together with the other two, it kept the whole panel
     // on its spinner until git finished, and a git failure threw the task list
     // and the stats away with it. It now lands on its own, into its own card.
-    void apiFetch<WorkspaceStatus>(`${base}/workspace-status`)
-      .then(next => { if (isCurrent()) { setWorkspace(next); setWorkspaceError(false) } })
-      .catch(error => {
-        console.error(error)
-        if (isCurrent()) setWorkspaceError(true)
-      })
+    if (hasProject) {
+      void apiFetch<WorkspaceStatus>(`${base}/workspace-status`)
+        .then(next => { if (isCurrent()) { setWorkspace(next); setWorkspaceError(false) } })
+        .catch(error => {
+          console.error(error)
+          if (isCurrent()) setWorkspaceError(true)
+        })
+    }
     const results = await Promise.allSettled([
       apiFetch<{ items: TaskRecord[] }>(`${base}/tasks`)
         .then(response => { if (isCurrent()) setTasks(response.items) }),
@@ -132,7 +135,7 @@ export function WorkspaceInspector({ onActiveTaskCountChange }: WorkspaceInspect
       if (result.status === 'rejected') console.error(result.reason)
     }
     if (isCurrent()) setLoading(false)
-  }, [activeConversationId])
+  }, [activeConversationId, hasProject])
 
   useEffect(() => {
     setStats(EMPTY_STATS)
@@ -387,7 +390,7 @@ export function WorkspaceInspector({ onActiveTaskCountChange }: WorkspaceInspect
               {activeConv ? (
                 <>
                   <strong className="mission-project-name">{activeConv.name}</strong>
-                  <span className="mission-project-path">{activeConv.path}</span>
+                  <span className="mission-project-path">{hasProject ? activeConv.path : '主目录 ~/'}</span>
                   <button type="button" className="inspector-project-settings" onClick={() => openSettings('project', activeConv.id)}>
                     <ShieldCheck size={13} />{activeConv.permission_mode === 'workspace' ? '受限工作区' : '完全访问'}<span>会话设置 →</span>
                   </button>
@@ -426,7 +429,7 @@ export function WorkspaceInspector({ onActiveTaskCountChange }: WorkspaceInspect
               </section>
             )}
 
-            {activeConv && (
+            {hasProject && (
               <section className="inspector-card change-radar-card">
                 <div className="inspector-card-title">
                   <span><FileDiff size={14} />未提交改动</span>
@@ -501,7 +504,7 @@ export function WorkspaceInspector({ onActiveTaskCountChange }: WorkspaceInspect
       </div>
       </aside>
       {showSchedules && activeConv && <ReaderDialog title="定时任务管理" onClose={() => setShowSchedules(false)}><SchedulePanel conversationId={activeConv.id} /></ReaderDialog>}
-      {showDiff && activeConv && <WorkspaceDiff conversationId={activeConv.id} onClose={() => setShowDiff(false)} />}
+      {showDiff && hasProject && <WorkspaceDiff conversationId={activeConv.id} onClose={() => setShowDiff(false)} />}
     </>
   )
 }

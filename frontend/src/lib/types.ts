@@ -88,6 +88,7 @@ export interface Conversation {
   id: number
   name: string
   path: string
+  work_mode: 'project' | 'general'
   created_at: string
   provider: string
   is_pinned: boolean

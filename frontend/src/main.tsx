@@ -58,49 +58,15 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          height: '100vh',
-          background: '#09090b',
-          color: '#f4f4f5',
-          fontFamily: 'sans-serif',
-          padding: 24,
-          textAlign: 'center'
-        }}>
-          <div style={{
-            background: 'rgba(239, 68, 68, 0.1)',
-            border: '1px solid rgba(239, 68, 68, 0.3)',
-            borderRadius: 12,
-            padding: 32,
-            maxWidth: 480
-          }}>
-            <h2 style={{ fontSize: 20, marginBottom: 12, color: '#EF4444' }}>页面遇到了意料之外的问题</h2>
-            <p style={{ fontSize: 14, color: '#a1a1aa', marginBottom: 20, lineHeight: 1.6 }}>
-              {this.state.error?.message || "组件渲染出现异常，请尝试点击下方按钮重试。"}
-            </p>
-            <button 
-              onClick={() => {
-                this.setState({ hasError: false, error: null })
-                window.location.reload()
-              }}
-              style={{
-                background: '#2563eb',
-                border: 'none',
-                color: '#FFF',
-                padding: '10px 20px',
-                borderRadius: 8,
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: 'pointer'
-              }}
-            >
+        <main className="app-recovery">
+          <section role="alert">
+            <h1>页面暂时无法显示</h1>
+            <p>{this.state.error?.message || '请重新加载工作台。'}</p>
+            <button type="button" className="ui-btn primary" onClick={() => window.location.reload()}>
               重新加载应用
             </button>
-          </div>
-        </div>
+          </section>
+        </main>
       )
     }
     return this.props.children

@@ -1,9 +1,8 @@
 import React from 'react'
-import ReactMarkdown from 'react-markdown'
-import rehypeKatex from 'rehype-katex'
+import ReactMarkdown, { type ExtraProps } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
-import 'katex/dist/katex.min.css'
+import { mountMarkdownMath } from '../lib/markdownMath'
 
 import { CodeBlock } from './CodeBlock'
 import { asText } from '../lib/normalize'
@@ -70,7 +69,36 @@ function ResponsiveTable({ children, ...props }: React.TableHTMLAttributes<HTMLT
    react-markdown re-parse and rebuild the tree even when the text is
    unchanged. */
 const REMARK_PLUGINS = [remarkGfm, remarkMath]
-const REHYPE_PLUGINS = [rehypeKatex]
+// Inspect parsed nodes so shell variables, currency and literal code never
+// start the typesetter unless Markdown actually produced a formula.
+function MathFormula({ source, display }: { source: string; display: boolean }) {
+  const target = React.useRef<HTMLSpanElement>(null)
+  React.useLayoutEffect(() => {
+    if (target.current) return mountMarkdownMath(target.current, source, display)
+  }, [source, display])
+  return (
+    <span ref={target} data-markdown-math=""
+      style={display ? { display: 'block', overflowX: 'auto' } : undefined} />
+  )
+}
+
+function MarkdownPre({ node, children, ...props }: React.ComponentProps<'pre'> & ExtraProps) {
+  const code = node?.children[0]
+  const classes = code?.type === 'element' ? code.properties.className : undefined
+  if (Array.isArray(classes) && classes.includes('language-math')) return <>{children}</>
+  return <pre {...props}>{children}</pre>
+}
+
+function codeRenderer(Code: 'code' | typeof CodeBlock) {
+  return function MarkdownCode({ className, children }: React.ComponentProps<'code'>) {
+    const classes = className?.split(' ')
+    if (classes?.includes('language-math')) {
+      return <MathFormula source={String(children)} display={!classes.includes('math-inline')} />
+    }
+    return <Code className={className}>{children}</Code>
+  }
+}
+
 function MarkdownCheckbox({ checked, disabled }: { checked?: boolean; disabled?: boolean }) {
   return <Checkbox checked={checked} disabled={disabled} readOnly />
 }
@@ -97,8 +125,14 @@ function MarkdownLink({ href, children }: React.AnchorHTMLAttributes<HTMLAnchorE
   }
 }
 
-const PROSE_COMPONENTS = { table: ResponsiveTable, input: MarkdownCheckbox, a: MarkdownLink }
-const CODE_COMPONENTS = { ...PROSE_COMPONENTS, code: CodeBlock }
+const PROSE_COMPONENTS = {
+  table: ResponsiveTable,
+  input: MarkdownCheckbox,
+  a: MarkdownLink,
+  pre: MarkdownPre,
+  code: codeRenderer('code'),
+}
+const CODE_COMPONENTS = { ...PROSE_COMPONENTS, code: codeRenderer(CodeBlock) }
 const STREAM_COMPONENTS = { ...PROSE_COMPONENTS, a: InactiveLink }
 
 /**
@@ -132,7 +166,6 @@ function MarkdownContent({
   return (
     <ReactMarkdown
       remarkPlugins={REMARK_PLUGINS}
-      rehypePlugins={REHYPE_PLUGINS}
       components={isStreaming ? STREAM_COMPONENTS : enableCodeBlocks ? CODE_COMPONENTS : PROSE_COMPONENTS}
     >
       {processedContent}

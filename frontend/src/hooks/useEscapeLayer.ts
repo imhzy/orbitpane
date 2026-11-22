@@ -16,7 +16,7 @@ const stack: Array<{ handler: Handler }> = []
 let listening = false
 
 function onKeyDown(event: KeyboardEvent) {
-  if (event.key !== 'Escape') return
+  if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return
   const top = stack[stack.length - 1]
   if (!top) return
   event.preventDefault()

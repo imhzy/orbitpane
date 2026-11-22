@@ -37,6 +37,7 @@ function normalizeConversation(value: unknown): Conversation | null {
     id: raw.id,
     name: raw.name,
     path: raw.path,
+    work_mode: raw.work_mode === 'general' ? 'general' : 'project',
     created_at: typeof raw.created_at === 'string' ? raw.created_at : '',
     provider: typeof raw.provider === 'string' ? raw.provider : 'antigravity',
     is_pinned: Boolean(raw.is_pinned),
