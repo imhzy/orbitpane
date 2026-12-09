@@ -100,6 +100,7 @@ class TaskState:
 
 class AgentCoordinator:
     ELAPSED_UPDATE_INTERVAL_SECONDS = 0.25
+    CHECKPOINT_INTERVAL_SECONDS = 1.0
 
     def __init__(
         self, database: Database, providers: ProviderRegistry, hub: EventHub,
@@ -498,6 +499,7 @@ class AgentCoordinator:
                 "scheduled_for": state.scheduled_for}
 
     async def _compact_before_run(self, provider, request: AgentRequest, state: TaskState) -> AgentRequest:
+        created_checkpoint = False
         if request.history:
             state.is_compacting = True
             state.status_message = "正在压缩上下文，完成后执行定时命令"
@@ -523,16 +525,19 @@ class AgentCoordinator:
             except Exception as exc:
                 raise ProviderError("上下文压缩失败，本次定时命令未执行。",
                                     code="compaction_failed", detail=str(exc)) from exc
+            finally:
+                state.is_compacting = False
             request = replace(request, history=(checkpoint,))
             state.context_chars = len(checkpoint.content)
             await asyncio.to_thread(self.database.update_run, state.run_id, context_chars=state.context_chars)
-            await self.hub.broadcast(request.conversation_id,
-                {"type": "checkpoint_created", "conversation_id": request.conversation_id})
+            created_checkpoint = True
         await asyncio.to_thread(self.database.add_message, request.conversation_id, "user", state.user_content,
             provider=state.provider, run_id=state.run_id, input_chars=state.input_chars,
             **self._schedule_values(state))
+        if created_checkpoint:
+            await self.hub.broadcast(request.conversation_id,
+                {"type": "checkpoint_created", "conversation_id": request.conversation_id})
         state.status_message = ""
-        state.is_compacting = False
         state.sequence += 1
         await self.hub.broadcast(request.conversation_id,
             self._state_message(request.conversation_id, state, "status"))
@@ -557,9 +562,9 @@ class AgentCoordinator:
     async def _checkpoint_loop(self, state: TaskState, stopped: asyncio.Event) -> None:
         while not stopped.is_set():
             try:
-                await asyncio.wait_for(stopped.wait(), timeout=1.0)
+                await asyncio.wait_for(stopped.wait(), timeout=self.CHECKPOINT_INTERVAL_SECONDS)
             except asyncio.TimeoutError:
-                if state.sequence == state.checkpoint_sequence:
+                if state.is_compacting or state.sequence == state.checkpoint_sequence:
                     continue
                 values = self._progress_values(state)
                 try:
@@ -587,7 +592,7 @@ class AgentCoordinator:
         )
 
         checkpoint_stop = asyncio.Event()
-        checkpoint_task = asyncio.create_task(self._checkpoint_loop(state, checkpoint_stop))
+        checkpoint_task: asyncio.Task[None] | None = None
 
         async def emit(event: AgentEvent) -> None:
             state.last_activity_time = time.monotonic()
@@ -630,6 +635,7 @@ class AgentCoordinator:
         try:
             if state.compact_before:
                 request = await self._compact_before_run(provider, request, state)
+            checkpoint_task = asyncio.create_task(self._checkpoint_loop(state, checkpoint_stop))
             result = await provider.run(request, emit)
             state.content = result.content
             state.thought = result.thought
@@ -684,7 +690,8 @@ class AgentCoordinator:
             )
         finally:
             checkpoint_stop.set()
-            await checkpoint_task
+            if checkpoint_task is not None:
+                await checkpoint_task
             state.run_status = final_status
             state.error = error_message
             for step in state.execution_steps.values():

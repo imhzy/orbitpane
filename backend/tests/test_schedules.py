@@ -163,12 +163,15 @@ class TestProvider(AgentProvider):
         self.calls = []
         self.release = asyncio.Event()
         self.fail_compaction = False
+        self.compaction_delay = 0.0
 
     async def run(self, request, emit):
         self.calls.append(request)
         if request.prompt == "manual":
             await self.release.wait()
         if request.prompt == SUMMARY_PROMPT:
+            if self.compaction_delay > 0:
+                await asyncio.sleep(self.compaction_delay)
             if self.fail_compaction:
                 raise ProviderError("compression unavailable")
             return AgentResult("compressed memory")
@@ -258,6 +261,43 @@ class ScheduleExecutionTests(IsolatedAsyncioTestCase):
         self.assertEqual(len(failures), 1)
         self.assertEqual(failures[0].error_code, "compaction_failed")
         self.assertIsNone(self.db.get_conversation(self.conv.id).active_summary_id)
+
+    async def test_slow_compaction_does_not_place_scheduled_output_before_summary(self):
+        self.coordinator.CHECKPOINT_INTERVAL_SECONDS = 0.01
+        self.provider.compaction_delay = 0.05
+        self.db.add_message(self.conv.id, "user", "old question")
+        self.db.add_message(self.conv.id, "agent", "old answer")
+        self.schedule(compact=True)
+        await self.scheduler.tick(NOW + timedelta(minutes=1))
+        await self.finished()
+
+        messages = self.db.list_messages(self.conv.id)
+        self.assertEqual([m.role for m in messages], ["user", "agent", "summary", "user", "agent"])
+        summary_msg, scheduled_user, scheduled_agent = messages[2], messages[3], messages[4]
+        self.assertEqual(self.db.active_summary_message_id(self.conv.id), summary_msg.id)
+        self.assertLess(summary_msg.id, scheduled_user.id)
+        self.assertLess(scheduled_user.id, scheduled_agent.id)
+        self.assertEqual(scheduled_agent.content, "reply to scheduled")
+
+        await self.coordinator.submit(self.conv, content="follow-up", model=None, provider_id=None)
+        await self.finished()
+        follow_up_history = self.provider.calls[-1].history
+        self.assertEqual([m.role for m in follow_up_history], ["summary", "user", "agent"])
+        self.assertEqual([m.content for m in follow_up_history],
+                         ["compressed memory", "scheduled", "reply to scheduled"])
+
+    async def test_slow_failed_compaction_leaves_no_orphan_agent_message(self):
+        self.coordinator.CHECKPOINT_INTERVAL_SECONDS = 0.01
+        self.provider.compaction_delay = 0.05
+        self.provider.fail_compaction = True
+        self.db.add_message(self.conv.id, "user", "memory")
+        self.schedule(compact=True)
+        await self.scheduler.tick(NOW + timedelta(minutes=1))
+        await self.finished()
+
+        messages = self.db.list_messages(self.conv.id)
+        self.assertEqual([m.role for m in messages], ["user", "user", "system"])
+        self.assertEqual(messages[-1].error_code, "compaction_failed")
 
     async def test_deleted_queued_schedule_never_starts(self):
         await self.manual()
